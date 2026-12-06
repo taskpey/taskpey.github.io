@@ -6,6 +6,10 @@ const fmt = t => t ? new Date(t).toLocaleString("en-GB", {day:"2-digit", month:"
 const sum = (a, f) => a.reduce((t, x) => t + (Number(f(x)) || 0), 0);
 const card = (l, v, k) => `<div class="card ${k || ""}"><span class="mu">${l}</span><b>${v}</b></div>`;
 const mail = uid => (USERS.find(u => u.id === uid) || {}).email || uid;
+const API = "https://taskpey-github-io.netlify.app/api/";
+const api = async (n, d) => { const t = await auth.currentUser.getIdToken(); const r = await fetch(API + n, {method: "POST", headers: {"Content-Type": "application/json", Authorization: "Bearer " + t}, body: JSON.stringify(d || {})});
+  const j = await r.json().catch(() => ({})); if(!r.ok) throw new Error(j.error || "Request failed"); return j; };
+const flash = m => { const t = document.getElementById("fastToast"); if(!t) return; t.textContent = m; t.style.opacity = 1; setTimeout(() => t.style.opacity = 0, 2200); };
 const logA = (action, detail) => db.collection("adminLogs").add({by:(auth.currentUser || {}).email || "", action, detail:String(detail).slice(0, 300), at:Date.now()}).catch(() => {});
 
 const R = {
@@ -41,7 +45,10 @@ const R = {
   el.innerHTML = `<div class="card"><input id="txq" placeholder="Filter by email or type" oninput="document.querySelectorAll('#txl .lrow').forEach(r=>r.style.display=r.textContent.toLowerCase().includes(this.value.toLowerCase())?'':'none')"><div id="txl">${ev.map(e => `<div class="lrow"><div>${esc(e.k)}<small>${esc(e.u || "")} · ${fmt(e.t)}</small></div><em class="${e.a >= 0 ? "p" : "m"}">${e.a >= 0 ? "+" : "-"}${rs(Math.abs(e.a))}</em></div>`).join("") || '<div class="mu">No transactions.</div>'}</div></div>`;
  },
  ann(){
-  $("t-ann").innerHTML = `<div class="card"><h3 style="margin-top:0">Announcement banner</h3><div class="mu">Shown to every user on the Home screen. Leave empty and save to remove it.</div>
+  const am = CFG.autoApproveMin === undefined ? 15 : Number(CFG.autoApproveMin) || 0;
+  $("t-ann").innerHTML = `<div class="card"><h3 style="margin-top:0">Auto-approve proofs</h3><div class="mu">If you do not review a task proof within this many minutes, it is approved automatically and the reward is added. Set 0 to turn this off. Users can send fake proofs, so only keep it on if you accept that risk.</div>
+   <input id="aam" type="number" min="0" max="1440" value="${am}"><button onclick="saveAuto()">Save</button><div id="aamm" class="mu"></div></div>
+   <div class="card"><h3 style="margin-top:0">Announcement banner</h3><div class="mu">Shown to every user on the Home screen. Leave empty and save to remove it.</div>
    <textarea id="annt" rows="4" maxlength="400" placeholder="Write your announcement…">${esc(CFG.announce || "")}</textarea>
    <div class="row"><button onclick="saveAnn()">Publish</button><button class="g" onclick="saveAnn(true)">Remove banner</button></div><div id="annm" class="mu"></div></div>`;
  },
@@ -52,13 +59,30 @@ const R = {
   }catch(e){ el.innerHTML = '<div class="card mu">Could not load: ' + esc(e.message) + '</div>'; }
  }
 };
+window.saveAuto = async function(){
+  const v = Math.max(0, Math.min(1440, Math.floor(Number($("aam").value) || 0)));
+  try{ await db.collection("settings").doc("config").set({autoApproveMin: v}, {merge: true}); CFG.autoApproveMin = v; $("aamm").textContent = v ? "Saved: proofs auto-approve after " + v + " min." : "Saved: auto-approve is OFF."; logA("Auto-approve setting", v + " min"); }
+  catch(e){ $("aamm").textContent = e.message; }
+};
+window.setUserPw = async function(){
+  const pw = $("npw").value.trim(), u = USERS.find(x => x.id === CURU) || {};
+  if(pw.length < 8) return $("npwm").textContent = "Use at least 8 characters.";
+  if(!confirm("Change the password for " + (u.email || CURU) + "? They will be logged out everywhere.")) return;
+  $("npwm").textContent = "Saving\u2026";
+  try{ await api("adminSetPassword", {uid: CURU, password: pw}); $("npw").value = ""; $("npwm").textContent = "Done. Tell the user the new password."; }
+  catch(e){ $("npwm").textContent = e.message; }
+};
+(function(){ const el = $("t-user"); const add = () => { if($("pwcard") || el.classList.contains("hide")) return;
+  el.insertAdjacentHTML("beforeend", '<div class="card" id="pwcard"><h3 style="margin-top:0">Change user password</h3><div class="mu">Sets a new password for this user and logs them out everywhere. You must tell them the new password yourself.</div><input id="npw" type="text" autocomplete="off" placeholder="New password (8+ characters)"><button onclick="setUserPw()">Set new password</button><div id="npwm" class="mu"></div></div>'); };
+  new MutationObserver(add).observe(el, {childList: true, attributes: true, attributeFilter: ["class"]}); })();
 window.saveAnn = async function(clear){
   const v = clear ? "" : $("annt").value.trim().slice(0, 400);
   try{ await db.collection("settings").doc("config").set({announce: v}, {merge: true}); CFG.announce = v; $("annt").value = v; $("annm").textContent = v ? "Published." : "Banner removed."; logA("Announcement", v || "(removed)"); }
   catch(e){ $("annm").textContent = e.message; }
 };
 const _show = window.show; window.show = function(t){ _show(t); if(R[t]) Promise.resolve(R[t]()).catch(e => console.warn(e)); };
-const _l0 = window.load0; window.load0 = async function(){ await _l0(); addTabs(); if(!$("t-dash").classList.contains("hide") && R.dash) R.dash(); };
+let lastSweep = 0;
+const _l0 = window.load0; window.load0 = async function(){ await _l0(); addTabs(); if(Date.now() - lastSweep > 60000){ lastSweep = Date.now(); api("autoApprove", {all: true}).then(r => { if(r.approved) flash(r.approved + " proof(s) auto-approved"); }).catch(() => {}); } if(!$("t-dash").classList.contains("hide") && R.dash) R.dash(); };
 function addTabs(){
   NEW.forEach(([k, t, i]) => { if($("b-" + k)) return;
     const b = document.createElement("button"); b.id = "b-" + k; b.setAttribute("onclick", `go('${k}')`); b.innerHTML = ic(i) + t + '<span class="nb"></span>';

@@ -344,7 +344,9 @@ html[data-theme=dark] .ico.ok{background:#12301c;color:#4ade80}html[data-theme=d
 html[data-theme=dark] .bg1.on{background:#12301c}html[data-theme=dark] .bg1 b{color:#f6eaea}html[data-theme=dark] .banner{background:#2a1214}html[data-theme=dark] .banner b{color:#f6eaea}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://firestore.googleapis.com"><link rel="preconnect" href="https://identitytoolkit.googleapis.com"><link rel="dns-prefetch" href="https://securetoken.googleapis.com">
 <link rel="stylesheet" href="premium.css">
+<link rel="stylesheet" href="user-skin.css">
 </head>
 <body>
 <div class="bg"><i style="--s:96px;left:-3%;top:6%;--d:14s;--l:0s"></i><i style="--s:70px;left:84%;top:12%;--d:11s;--l:-3s"></i><i style="--s:130px;left:-6%;top:38%;--d:17s;--l:-5s"></i><i style="--s:60px;left:90%;top:44%;--d:12s;--l:-2s"></i><i style="--s:84px;left:6%;top:76%;--d:15s;--l:-7s"></i><i style="--s:110px;left:78%;top:72%;--d:16s;--l:-4s"></i><i style="--s:44px;left:46%;top:90%;--d:10s;--l:-1s"></i></div>
@@ -424,7 +426,7 @@ html[data-theme=dark] .bg1.on{background:#12301c}html[data-theme=dark] .bg1 b{co
     <div class="card stat pl" id="hstats"></div>
     <div id="dgrid"></div>
     <div class="card" id="wacard"></div>
-    <div class="card"><h3>Withdraw money</h3>
+    <div class="card" id="wcard"><h3>Withdraw money</h3>
       <select id="wm"><option>JazzCash</option><option>Easypaisa</option></select>
       <input id="wh" maxlength="40" placeholder="Account holder name" autocomplete="name">
       <input id="wn" placeholder="Account number">
@@ -514,6 +516,7 @@ let ALT = false; try{ ALT = sessionStorage.getItem("tp_alt") === "1"; }catch(e){
 const P = ALT ? "alt_" : "";
 const fbApp = firebase.initializeApp(firebaseConfig, ALT ? "alt" : undefined);
 const auth = fbApp.auth(), db = fbApp.firestore();
+try{ db.settings({experimentalAutoDetectLongPolling: true, merge: true}); }catch(e){}
 try{ db.settings({experimentalAutoDetectLongPolling:true, merge:true}); }catch(e){ console.warn(e); }
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const rate = () => Number(CFG.usdRate) > 0 ? Number(CFG.usdRate) : DEF.usdRate;
@@ -733,7 +736,7 @@ async function onUser(u){
   $("ld").classList.add("hide");
   if(d.data().banned){ $("banned").classList.remove("hide"); return; }
   if(!d.data().verified){   // OTP removed: auto-verify
-    try{ await ur.update({verified:true}); d = await ur.get(); window.__uDoc = d.data(); }
+    try{ await ur.update({verified:true}); const dd = {...d.data(), verified:true}; d = {exists:true, data:() => dd}; window.__uDoc = dd; }
     catch(e){ console.warn(e); }
   }
   if(!d.data().activated){ showActivate(); return; }
@@ -809,7 +812,8 @@ async function loadHome(){
     q.forEach(d => { const w = d.data(); if(w.status === "pending") pw += Number(w.amount) || 0; });
     if(sq) sq.forEach(d => { const x = d.data(); if(x.status === "approved"){ ta++; if((x.reviewedAt || 0) >= t0) te2 += Number(x.reward) || 0; } else if(x.status === "pending"){ tp++; pr += Number(x.reward) || 0; } });
     window.__dg = () => { const c = (l, v, k) => `<div class="card ${k || ""}"><span class="mu">${l}</span><b>${v}</b></div>`;
-      $("dgrid").innerHTML = c("Pending withdrawals", usd(pw)) + c("Pending task rewards", usd(pr), "gold") + c("Tasks completed", ta) + c("Tasks pending review", tp) + c("Earned today (tasks)", usd(te2)) + c("Friends joined", ud.refCount || 0) + c("Referral earnings", usd(ud.refEarned || 0)); }; window.__dg(); }
+      $("dgrid").innerHTML = c("Tasks Completed", ta, "t-ok") + c("Pending Task", tp, "t-pe");
+      const g2 = $("dgrid2"); if(g2) g2.innerHTML = c("Pending withdrawals", usd(pw)) + c("Pending task rewards", usd(pr), "gold") + c("Earned today (tasks)", usd(te2)) + c("Friends joined", ud.refCount || 0) + c("Referral earnings", usd(ud.refEarned || 0)); }; window.__dg(); }
   const arr = q.docs.map(d => ({id: d.id, ...d.data()})).sort((x, y) => (y.at || 0) - (x.at || 0));
   arr.forEach(w => WD[w.id] = w);
   const stName = {paid:"Paid", pending:"Pending", rejected:"Rejected"};
@@ -1391,7 +1395,7 @@ async function loadPayouts(id){
 const hsh = t => { let h = 0; for(let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return String(h); };
 function renderBanners(){
   const el = $("banners"); if(!el || !ud) return; let h = "";
-  const a = (CFG.announce || "").trim(); if(a && lsGet("ann") !== hsh(a)) h += `<div class="banner"><div class="pt"><b>Announcement</b><span>${esc(a)}</span></div><button class="xb2" onclick="closeAnn()" aria-label="Dismiss">\u00d7</button></div>`;
+  const a = (CFG.announce || "").trim(); if(a && lsGet("ann") !== hsh(a)) h += `<div class="banner lux"><div class="lxi"><svg viewBox="0 0 24 24"><path d="M3 10v4h3l8 4V6L6 10zM17 9a4 4 0 010 6M19.500 6.500a8 8 0 010 11"/></svg></div><div class="pt"><small>\u2726 ANNOUNCEMENT \u2726</small><span>${esc(a)}</span></div><button class="xb2" onclick="closeAnn()" aria-label="Dismiss">\u00d7</button></div>`;
   const yk = dkey(new Date(Date.now() - 864e5));
   if(ud.lastCheckin === yk && Number(ud.streak) > 0) h += `<div class="banner warn" onclick="show('rewards')"><div class="pt"><b>${ud.streak}-day streak at risk</b><span>Claim today's bonus before midnight to keep it.</span></div></div>`;
   el.innerHTML = h;
@@ -1500,6 +1504,11 @@ const a=last,s=performance.now();last=v;busy=true;(function f(n){const k=Math.mi
 /* ===== Secure money actions: all balance changes now happen in Cloud Functions ===== */
 /* >>> put YOUR Netlify site address here (no trailing slash) <<< */
 const API = "https://taskpey-github-io.netlify.app/api/";
+let aaBusy = false;
+async function autoApproveNow(){ if(aaBusy || !me || !ud || !ud.activated) return; aaBusy = true;
+  try{ const r = await call("autoApprove"); if(r.approved){ toast(r.approved + " proof(s) approved automatically. Reward added!"); refreshBg(me); } }catch(e){}
+  aaBusy = false; }
+setTimeout(autoApproveNow, 4000); setInterval(autoApproveNow, 120000);
 const call = async (n, d) => {
   const t = await auth.currentUser.getIdToken();
   const r = await fetch(API + n, {method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer " + t}, body:JSON.stringify(d || {})});
@@ -1534,5 +1543,6 @@ async function withdraw(){
 }
 </script>
 <script src="premium.js"></script>
+<script src="user-skin.js"></script>
 </body>
 </html>
