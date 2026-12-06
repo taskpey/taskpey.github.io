@@ -356,7 +356,10 @@ body.inpage #pbar{display:flex}#pbar b{font-size:18px;color:#fff}#pbar button{pa
       <input id="tlim" type="number" min="1" placeholder="e.g. 50">
       <div class="mu">Extra instruction (optional), e.g. what to comment</div>
       <textarea id="td" placeholder="e.g. Comment: Nice video! 🔥"></textarea>
-      <button onclick="addTask()">Create task</button></div>
+      <div class="mu">5. Ends after how many hours? (leave empty for no end time)</div>
+      <input id="texp" type="number" min="1" step="1" placeholder="e.g. 24">
+      <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input id="tnotify" type="checkbox" style="width:auto;margin:0"> Send a push notification to users</label>
+      <div class="row"><button onclick="addTask()">Create task</button><button class="g" onclick="reuseTask()">Reuse last task</button></div></div>
     <h3>All tasks</h3><div id="atasks"></div>
   </div>
 </div>
@@ -558,9 +561,11 @@ async function addTask(){
   const lim = Math.floor(Number($("tlim").value) || 0);
   if($("tlim").value && !(lim >= 1)) return alert("Limit must be 1 or more, or leave it empty.");
   try{
-    await db.collection("tasks").add({platform:p.pl, preset:p.id, title:p.title, desc:p.how, openLabel:p.open, note:$("td").value.trim(), link, reward:r, limit:lim, taken:0, active:true, at:Date.now()});
+    await db.collection("tasks").add({platform:p.pl, preset:p.id, title:p.title, desc:p.how, openLabel:p.open, note:$("td").value.trim(), link, reward:r, limit:lim, taken:0, active:true, at:Date.now(), expiresAt:(Number($("texp").value) > 0 ? Date.now() + Math.floor(Number($("texp").value)) * 3600e3 : 0)});
   }catch(e){ return alert(e.message); }
-  ["tl","tr","td","tlim"].forEach(i => $(i).value = ""); $("rwp").textContent = ""; $("tp").value = ""; tpChange(); load();
+  try{ localStorage.setItem("tp_lasttask", JSON.stringify({tp:$("tp").value, tl:$("tl").value, tr:$("tr").value, td:$("td").value, tlim:$("tlim").value, texp:$("texp").value})); }catch(e){}
+  if($("tnotify").checked && window.__api) window.__api("pushAll", {title:"New task available", body:p.title}).catch(() => {});
+  ["tl","tr","td","tlim","texp"].forEach(i => $(i).value = ""); $("rwp").textContent = ""; $("tp").value = ""; tpChange(); load();
 }
 
 async function load(){
@@ -851,6 +856,8 @@ async function appWd(id, ok){
   if(ok){ try{ const d = (await ref.get()).data(); if(d && d.status === "paid") await db.collection("payouts").doc(id).set({name:maskName(d.holder || d.email), amount:Number(d.net != null ? d.net : d.amount) || 0, method:d.method || "", at:Date.now()}); }catch(e){ console.warn(e); } }
   load();
 }
+function reuseTask(){ let o = null; try{ o = JSON.parse(localStorage.getItem("tp_lasttask") || "null"); }catch(e){} if(!o) return alert("No previous task on this device yet.");
+  Object.keys(o).forEach(k => { if($(k)) $(k).value = o[k]; }); try{ tpChange(); }catch(e){} try{ rwPrev(); }catch(e){} }
 async function toggleTask(id, v){ await db.collection("tasks").doc(id).update({active:v}); load(); }
 
 document.querySelectorAll("#lpw,#pw").forEach(i=>{const w=document.createElement("div");w.className="pw";i.parentNode.insertBefore(w,i);w.appendChild(i);

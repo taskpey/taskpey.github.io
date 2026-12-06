@@ -456,6 +456,7 @@ html[data-theme=dark] .bg1.on{background:#12301c}html[data-theme=dark] .bg1 b{co
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js"></script>
 <script>
 /* ====== SETTINGS ====== */
 const NAME = "TaskPey";
@@ -803,7 +804,7 @@ async function submitPay(){
 
 /* ---------- Home ---------- */
 async function loadHome(){
-  $("wmin").className = "wchips"; $("wmin").innerHTML = `<span>Available<b>${usd(ud.balance)}</b></span><span>Minimum<b>${usd(CFG.minWithdraw)}</b></span><span>Tax<b>${CFG.withdrawTax || 0}%</b></span>`;
+  $("wmin").className = "wchips"; $("wmin").innerHTML = `<span>Available<b>${usd(ud.balance)}</b></span><span>Minimum<b>${usd(CFG.minWithdraw)}</b></span><span>Tax<b>${taxPct()}%</b></span>`;
   $("bal").textContent = usd(ud.balance); waCard();
   try{ const a = JSON.parse(lsGet("wacc") || "null"); if(a && !$("wn").value){ $("wm").value = a.m; $("wh").value = a.h; $("wn").value = a.n; } }catch(e){}
   const sd = (ic, n, l) => `<div><span class="si">${xi(ic)}</span><b>${usd(n)}</b>${l}</div>`;
@@ -865,13 +866,14 @@ function waCard(){
   el.innerHTML = `<div class="fr">${pbadge("whatsapp", 46)}<div class="pt"><b>Join our WhatsApp Official Community</b><span style="white-space:normal">Updates, support and new tasks</span></div></div>
     <a href="${esc(l)}" target="_blank" rel="noopener"><button style="width:100%;margin-top:10px">Join now</button></a>`;
 }
-const taxCalc = a => { const fee = Math.ceil(a * (CFG.withdrawTax || 0) / 100); return {fee, net:a - fee}; };
+const taxPct = () => { let off = 0; try{ off = [0, 1, 2, 3][LV.findIndex(l => l[0] === lvl().n)] || 0; }catch(e){} return Math.max(0, (CFG.withdrawTax || 0) - off); };
+const taxCalc = a => { const fee = Math.ceil(a * taxPct() / 100); return {fee, net:a - fee}; };
 const wdPkr = () => Math.floor((Number($("wa").value) || 0) * rate());   // dollars typed by user -> whole PKR
 function taxPreview(){
   const a = wdPkr(), el = $("wtax");
-  if(!(a > 0) || !(CFG.withdrawTax > 0)){ el.style.display = "none"; return; }
+  if(!(a > 0) || !(taxPct() > 0)){ el.style.display = "none"; return; }
   const c = taxCalc(a);
-  el.style.display = "block"; el.innerHTML = `Tax (${CFG.withdrawTax}%): <b>${usd(c.fee)}</b> \u00b7 You will receive: <b>${usd(c.net)}</b> <span class="mu">(Rs ${c.net})</span>`;
+  el.style.display = "block"; el.innerHTML = `Tax (${taxPct()}%): <b>${usd(c.fee)}</b> \u00b7 You will receive: <b>${usd(c.net)}</b> <span class="mu">(Rs ${c.net})</span>`;
 }
 async function withdraw(){
   const amount = wdPkr(), number = $("wn").value.trim(), holder = $("wh").value.trim().slice(0, 40);
@@ -879,7 +881,7 @@ async function withdraw(){
   if(!number || !(amount >= CFG.minWithdraw)) return alert("Enter account number and amount (minimum " + usd(CFG.minWithdraw) + ")");
   if(amount > ud.balance) return alert("Insufficient balance");
   const c = taxCalc(amount);
-  if(!(await uiConfirm("Withdraw " + usd(amount) + "?", "Tax (" + (CFG.withdrawTax || 0) + "%): " + usd(c.fee) + "\nYou will receive: " + usd(c.net) + " (Rs " + c.net + ")", "Withdraw"))) return;
+  if(!(await uiConfirm("Withdraw " + usd(amount) + "?", "Tax (" + taxPct() + "%): " + usd(c.fee) + "\nYou will receive: " + usd(c.net) + " (Rs " + c.net + ")", "Withdraw"))) return;
   try{ await db.collection("withdrawals").add({uid:me.uid, email:me.email, amount, fee:c.fee, net:c.net, method:$("wm").value, number, holder, status:"pending", at:Date.now()}); }
   catch(e){ return alert(e.message); }
   lsSet("wacc", JSON.stringify({m:$("wm").value, h:$("wh").value, n:$("wn").value})); $("wa").value = ""; $("wh").value = ""; $("wn").value = ""; taxPreview(); loadHome();
@@ -923,8 +925,9 @@ async function loadTasks(){
   ts.forEach(d => { const t = d.data(), st = done[d.id];
     const lim = Number(t.limit || 0), left = lim - Number(t.taken || 0), full = lim > 0 && left <= 0;
     if(full && !st) return;   // task ended: hidden for users who did not take part
+    if(Number(t.expiresAt) > 0 && Number(t.expiresAt) <= Date.now() && !st) return;   // time is over
     plats[t.platform || "other"] = 1;
-    h += `<div class="card tk" data-p="${esc(t.platform || "other")}"><div class="th">${pbadge(t.platform)}<h3>${esc(t.title)}</h3>${Date.now() - (Number(t.at) || 0) < 3 * 864e5 ? '<span class="tag new">NEW</span>' : ""}<span class="tag">${usd(t.reward)}</span>${lim > 0 && !full ? `<span class="tag no">${left} left</span>` : ""}${full ? `<span class="tag bad">Task ended</span>` : ""}</div>
+    h += `<div class="card tk" data-exp="${Number(t.expiresAt) || 0}" data-p="${esc(t.platform || "other")}"><div class="th">${pbadge(t.platform)}<h3>${esc(t.title)}</h3>${Date.now() - (Number(t.at) || 0) < 3 * 864e5 ? '<span class="tag new">NEW</span>' : ""}<span class="tag">${usd(t.reward)}</span>${lim > 0 && !full ? `<span class="tag no">${left} left</span>` : ""}${full ? `<span class="tag bad">Task ended</span>` : ""}</div>
       <div class="mu">${esc(t.desc)}</div>
       ${t.note ? `<div class="note">\u{1F4DD} ${esc(t.note)}</div>` : ""}
       ${/^https?:\/\//i.test(t.link || "") ? `<div class="row"><a href="${esc(t.link)}" target="_blank" rel="noopener"><button class="g">${esc(t.openLabel || "Open link")}</button></a></div>` : ""}
@@ -1520,6 +1523,8 @@ const a=last,s=performance.now();last=v;busy=true;(function f(n){const k=Math.mi
 </script>
 <script>
 /* ===== Secure money actions: all balance changes now happen in Cloud Functions ===== */
+/* Push notifications: paste your Firebase "Web Push certificate" key pair (public key) between the quotes. Empty = notifications stay off. */
+window.TP_VAPID = "BIaZQCKLBv55l6BuSkGZr0L3T3ftQM8ZZIdzW7RPirwTfCRtFgdZ8LCZb-t9Mqs3OXg3V7tfYuzCOp_zmihQR9Q";
 /* >>> put YOUR Netlify site address here (no trailing slash) <<< */
 const API = "https://taskpey-github-io.netlify.app/api/";
 let aaBusy = false;
@@ -1554,7 +1559,7 @@ async function withdraw(){
   if(!number || !(amount >= CFG.minWithdraw)) return alert("Enter account number and amount (minimum " + usd(CFG.minWithdraw) + ")");
   if(amount > ud.balance) return alert("Insufficient balance");
   const c = taxCalc(amount);
-  if(!(await uiConfirm("Withdraw " + usd(amount) + "?", "Tax (" + (CFG.withdrawTax || 0) + "%): " + usd(c.fee) + "\nYou will receive: " + usd(c.net) + " (Rs " + c.net + ")", "Withdraw"))) return;
+  if(!(await uiConfirm("Withdraw " + usd(amount) + "?", "Tax (" + taxPct() + "%): " + usd(c.fee) + "\nYou will receive: " + usd(c.net) + " (Rs " + c.net + ")", "Withdraw"))) return;
   try{ await call("requestWithdrawal", {amount, number, holder, method}); }catch(e){ return alert(e.message); }
   lsSet("wacc", JSON.stringify({m:method, h:$("wh").value, n:$("wn").value})); $("wa").value = ""; $("wh").value = ""; $("wn").value = "";
   taxPreview(); toast("Withdrawal requested"); loadHome();

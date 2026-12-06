@@ -20,10 +20,10 @@ if(app){ new MutationObserver(sync).observe(app, {attributes: true, attributeFil
 /* menu sheet */
 const sh = document.createElement("div"); sh.id = "skinSheet"; sh.innerHTML = '<div class="box" id="skinBox"></div>'; document.body.appendChild(sh);
 sh.addEventListener("click", e => { if(e.target === sh) sh.classList.remove("on"); });
-window.__go = t => { sh.classList.remove("on"); if(t === "support"){ try{ const cf = document.getElementById("cfab"); if(cf && !cf.classList.contains("hide")) toggleChat(); else toggleHelp(); }catch(e){} return; } if(t === "out"){ if(confirm("Log out?")) auth.signOut(); } else show(t); };
+window.__go = t => { sh.classList.remove("on"); if(t === "inbox"){ __openInbox(); return; } if(t === "push"){ __pushOn(); return; } if(t === "lang"){ __lang(); return; } if(t === "support"){ try{ const cf = document.getElementById("cfab"); if(cf && !cf.classList.contains("hide")) toggleChat(); else toggleHelp(); }catch(e){} return; } if(t === "out"){ if(confirm("Log out?")) auth.signOut(); } else show(t); };
 const hb = document.getElementById("hbtn");
-if(hb) hb.onclick = () => { const n = (document.getElementById("cbd") || {}).textContent || ""; document.getElementById("skinBox").innerHTML = "<h3>Menu</h3>" + [["home","Home"],["tasks","Tasks"],["refer","Refer & Earn"],["rewards","Daily Rewards"],["profile","Profile"],["support","Support" + (n.trim() ? " (" + n.trim() + " new)" : "")],["out","Logout"]].map(x => `<button class="srow" onclick="__go('${x[0]}')"><span>${x[1]}</span>${svg("arr", ' width="16" height="16" style="stroke:#fff;fill:none;stroke-width:2.5"')}</button>`).join(""); sh.classList.add("on"); };
-setInterval(() => { const b = document.getElementById("cbd"), h = document.getElementById("hbtn"); if(h) h.classList.toggle("unread", !!(b && b.textContent.trim())); }, 3000);
+if(hb) hb.onclick = () => { const n = (document.getElementById("cbd") || {}).textContent || ""; document.getElementById("skinBox").innerHTML = "<h3>Menu</h3>" + [["home","Home"],["tasks","Tasks"],["refer","Refer & Earn"],["rewards","Daily Rewards"],["profile","Profile"],["inbox","Messages" + (window.__inboxN ? " (" + window.__inboxN + " new)" : "")],["support","Support" + (n.trim() ? " (" + n.trim() + " new)" : "")]].concat(window.TP_VAPID && "Notification" in window && Notification.permission !== "granted" ? [["push","Turn on notifications"]] : []).concat([["lang", LANG === "ro" ? "Language: switch to English" : "Zubaan: Roman Urdu"],["out","Logout"]]).map(x => `<button class="srow" onclick="__go('${x[0]}')"><span>${x[1]}</span>${svg("arr", ' width="16" height="16" style="stroke:#fff;fill:none;stroke-width:2.5"')}</button>`).join(""); sh.classList.add("on"); };
+setInterval(() => { const b = document.getElementById("cbd"), h = document.getElementById("hbtn"); if(h) h.classList.toggle("unread", !!(b && b.textContent.trim()) || window.__inboxN > 0); }, 3000);
 
 /* home: wallet picture, hide-balance eye, Withdraw button, Daily Rewards banner */
 let built = false;
@@ -56,6 +56,66 @@ window.show = function(t, c){ const st = history.state && history.state.tp;
 addEventListener("popstate", e => { const t = (e.state && e.state.tp) || "home"; _show(t, true); });
 
 document.documentElement.classList.remove("pre");
+/* maintenance screen + live settings (announcement changes also show up without a reload) */
+let cfgUnsub = null;
+function maint(){ const on = !!CFG.maintenance; let m = document.getElementById("maint");
+  if(on){ if(!m){ m = document.createElement("div"); m.id = "maint"; document.body.appendChild(m); }
+    m.innerHTML = `<div class="mbox"><div class="mi">\u{1F6E0}\uFE0F</div><h2>We will be right back</h2><p>${esc(CFG.maintMsg || "TaskPey is being upgraded. Please try again in a little while.")}</p></div>`; m.style.display = "flex"; }
+  else if(m) m.style.display = "none"; }
+auth.onAuthStateChanged(u => { if(cfgUnsub){ cfgUnsub(); cfgUnsub = null; }
+  if(u){ cfgUnsub = db.collection("settings").doc("config").onSnapshot(s => { if(s.exists){ CFG = {...DEF, ...s.data()}; maint(); try{ renderBanners(); }catch(e){} } }, () => {}); }
+  else { const m = document.getElementById("maint"); if(m) m.style.display = "none"; } });
+/* ---- Messages from the admin ---- */
+let inboxUnsub = null, INBOX = [], inboxFirst = true;
+window.__inboxN = 0;
+function inboxStart(u){ if(inboxUnsub){ inboxUnsub(); inboxUnsub = null; } INBOX = []; inboxFirst = true; window.__inboxN = 0; if(!u) return;
+  inboxUnsub = db.collection("inbox").doc(u.uid).collection("msgs").orderBy("at", "desc").limit(20).onSnapshot(s => {
+    INBOX = s.docs.map(d => ({id: d.id, ...d.data()})); window.__inboxN = INBOX.filter(m => !m.read).length;
+    if(!inboxFirst && s.docChanges().some(c => c.type === "added" && !c.doc.data().read)) try{ toast("New message from TaskPey"); }catch(e){}
+    inboxFirst = false; }, () => {}); }
+window.__openInbox = () => { const rows = INBOX.length ? INBOX.map(m => `<div class="card" style="margin:0 0 10px;${m.read ? "" : "border-color:#fbbf24"}"><div style="font-size:16px;line-height:1.45">${esc(m.text)}</div><div class="mu" style="font-size:12px;margin-top:6px">${new Date(m.at).toLocaleString("en-GB", {day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"})}</div></div>`).join("") : '<div class="mu">No messages yet.</div>';
+  document.getElementById("skinBox").innerHTML = "<h3>Messages</h3>" + rows; sh.classList.add("on");
+  INBOX.filter(m => !m.read).forEach(m => db.collection("inbox").doc(me.uid).collection("msgs").doc(m.id).update({read: true}).catch(() => {})); };
+/* ---- Push notifications (needs the key in window.TP_VAPID) ---- */
+let pushBound = false;
+async function pushEnable(ask){ try{ const K = window.TP_VAPID; if(!K || !("Notification" in window) || !firebase.messaging.isSupported()) return false;
+  if(Notification.permission === "default" && ask) await Notification.requestPermission(); if(Notification.permission !== "granted") return false;
+  const m = firebase.messaging(), t = await m.getToken({vapidKey: K}); if(t && me && me.uid) await db.collection("pushTokens").doc(t).set({uid: me.uid, at: Date.now()});
+  if(!pushBound){ pushBound = true; m.onMessage(p => { const n = p.notification || {}; try{ toast((n.title || "TaskPey") + (n.body ? ": " + n.body : "")); }catch(e){} }); } return !!t; }catch(e){ console.warn(e); return false; } }
+window.__pushOn = async () => { const ok = await pushEnable(true); try{ toast(ok ? "Notifications are ON" : "Could not turn on notifications. Allow them in your browser settings."); }catch(e){} };
+/* ---- Task end-time countdown ---- */
+(function(){ const v = document.getElementById("v-tasks"); if(!v) return;
+  const tick = () => v.querySelectorAll(".tk[data-exp]").forEach(c => { const e = Number(c.dataset.exp) || 0; if(!e) return; const ms = e - Date.now(); let t = c.querySelector(".tag.exp");
+    if(ms <= 0){ c.style.display = "none"; return; } if(!t){ t = document.createElement("span"); t.className = "tag exp"; const h = c.querySelector(".th"); if(h) h.appendChild(t); }
+    const m = Math.floor(ms / 60000); t.textContent = "\u23F3 " + (m >= 60 ? Math.floor(m / 60) + "h " + (m % 60) + "m left" : m + "m left"); });
+  new MutationObserver(tick).observe(v, {childList: true}); setInterval(tick, 30000); tick(); })();
+/* ---- Language: English / Roman Urdu ---- */
+const RU = {"Home":"Home","Tasks":"Kaam","Refer":"Refer","Rewards":"Inaam","Profile":"Profile","Menu":"Menu","Logout":"Logout","Support":"Madad","Messages":"Paighamat","Notifications":"Notifications","Refer & Earn":"Refer aur kamayein","Daily Rewards":"Roz ke inaam",
+ "Earn \u2022 Invite \u2022 Grow":"Kamayein \u2022 Bulayein \u2022 Barhein","Available Balance":"Maujooda balance","Available balance":"Maujooda balance","Total earning":"Kul kamayi","Total withdrawal":"Kul withdrawal","Tasks Completed":"Mukammal kaam","Pending Task":"Baqi kaam",
+ "Login daily and win amazing rewards!":"Roz login karein aur shandar inaam jeetein!","Claim Now \u2192":"Abhi len \u2192","Withdraw money":"Paise nikalein","Join now":"Abhi shamil hon","Join our WhatsApp Official Community":"Hamari WhatsApp Community join karein","Updates, support and new tasks":"Updates, madad aur naye kaam",
+ "Log in":"Login","Sign up":"Account banayein","Welcome back":"Khush aamdeed","Login to your TaskPey account":"Apne TaskPey account me login karein","Forgot password?":"Password bhool gaye?","OR":"YA","New here?":"Naye hain?","Create account":"Account banayein","About & Terms":"Hamare bare me aur sharait",
+ "Complete tasks.":"Kaam karein.","Earn real money.":"Asli paise kamayein.","Copy code":"Code copy karein","Copy invite link":"Link copy karein","Share card":"Card share karein","Friends joined":"Shamil dost","Earned":"Kamayi","Commission details":"Commission ki tafseel","Remind friends on WhatsApp":"Doston ko WhatsApp par yaad dilayein",
+ "Open Video":"Video kholein","Open Post":"Post kholein","Attach screenshot":"Screenshot lagayein","Submit proof":"Proof bhejein","All":"Sab","No tasks available right now.":"Abhi koi kaam maujood nahi.","Task history":"Kaam ki tareekh",
+ "Daily bonus":"Roz ka bonus","Daily spin":"Roz ka spin","Spin now":"Abhi spin karein","Daily missions":"Roz ke mission","Account Information":"Account ki maloomat","Manage your account settings":"Apni account settings sanbhalein","Full Name":"Poora naam","Country":"Mulk","Email Address":"Email address","Change Password":"Password badlein","Email verified":"Email tasdeeq shuda",
+ "Available":"Maujood","Minimum":"Kam az kam","We will be right back":"Hum jald wapis aayenge"};
+const PH = {"Referral code (required)":"Referral code (zaroori)","Note or link (optional if you attach a screenshot)":"Note ya link (screenshot ho to zaroori nahi)"};
+let LANG = "en"; try{ LANG = localStorage.getItem("tp_lang") || "en"; }catch(e){}
+const ORIG = new WeakMap();
+function trNode(n){ const raw = n.nodeValue, t = raw.trim(); if(!t) return;
+  if(LANG === "ro"){ if(RU[t]){ if(!ORIG.has(n)) ORIG.set(n, raw); n.nodeValue = raw.replace(t, RU[t]); } }
+  else if(ORIG.has(n)){ n.nodeValue = ORIG.get(n); ORIG.delete(n); } }
+function trAll(root){ const w = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT, {acceptNode: n => /^(SCRIPT|STYLE)$/.test(n.parentNode.nodeName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT}); let n; while(n = w.nextNode()) trNode(n);
+  (root || document).querySelectorAll("[placeholder]").forEach(i => { const p = i.getAttribute("placeholder"); if(LANG === "ro" && PH[p]){ i.dataset.ph0 = p; i.setAttribute("placeholder", PH[p]); } else if(LANG !== "ro" && i.dataset.ph0){ i.setAttribute("placeholder", i.dataset.ph0); delete i.dataset.ph0; } }); }
+new MutationObserver(ms => { if(LANG !== "ro") return; ms.forEach(m => { if(m.type === "characterData") trNode(m.target); m.addedNodes.forEach(a => { if(a.nodeType === 3) trNode(a); else if(a.nodeType === 1) trAll(a); }); }); }).observe(document.body, {childList: true, subtree: true, characterData: true});
+window.__lang = () => { LANG = LANG === "ro" ? "en" : "ro"; try{ localStorage.setItem("tp_lang", LANG); }catch(e){} sh.classList.remove("on"); trAll(); };
+if(LANG === "ro") trAll();
+auth.onAuthStateChanged(u => { inboxStart(u); if(u && window.TP_VAPID && "Notification" in window && Notification.permission === "granted") pushEnable(false); });
+
+/* Refer page: WhatsApp reminder for friends who have not activated yet */
+(function(){ const v = document.getElementById("v-refer"); if(!v) return;
+  const add = () => { if(v.querySelector("#remind") || !v.children.length || typeof ud === "undefined" || !ud || !ud.refCode) return; const g = v.querySelector(".row:has(> button:nth-child(4))"); if(!g) return;
+    g.insertAdjacentHTML("afterend", '<button id="remind" class="wbtn" style="width:100%;margin-top:10px;background:linear-gradient(135deg,#ec4899,#a855f7)" onclick="window.open(\'https://wa.me/?text=\' + encodeURIComponent(\'Have you activated your TaskPey account yet? Activate it now and start earning: \' + location.origin + location.pathname + \'?ref=\' + ud.refCode), \'_blank\')">Remind friends on WhatsApp</button>'); };
+  new MutationObserver(add).observe(v, {childList: true, subtree: true}); add(); })();
 })();
 /* colour the task status labels (green approved / amber pending / red rejected) */
 (function(){ const v = document.getElementById("v-tasks"); if(!v) return;

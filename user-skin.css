@@ -179,3 +179,7 @@ body.in #hfab{display:none!important}
 #hstats b{font-family:Poppins,Manrope,system-ui,sans-serif;font-size:clamp(15px,4.8vw,19px);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:2px}
 #dgrid .card b,.hero .bal{font-family:Poppins,Manrope,system-ui,sans-serif;font-weight:700}
 #dgrid .card .mu{font-family:Poppins,Manrope,system-ui,sans-serif;font-size:13px}
+
+#maint{position:fixed;inset:0;z-index:400;display:none;align-items:center;justify-content:center;padding:24px;background:radial-gradient(700px 500px at 80% 0,rgba(124,58,237,.6),transparent 60%),#0a0830}
+#maint .mbox{max-width:420px;text-align:center;padding:30px 22px;border-radius:26px;border:1.5px solid rgba(167,139,250,.6);background:rgba(26,18,92,.8);box-shadow:0 0 30px rgba(124,58,237,.45)}
+#maint .mi{font-size:56px}#maint h2{margin:8px 0;color:#fff;font-size:26px}#maint p{color:#d9d3ff;line-height:1.5;font-size:16px;margin:0}

@@ -15,7 +15,7 @@ const LOGO = '<svg viewBox="0 0 48 48"><defs><linearGradient id="lg" x1="0" y1="
 const say = m => { let t = document.getElementById("fastToast"); if(!t) return alert(m); t.textContent = m; t.style.opacity = 1; clearTimeout(say.t); say.t = setTimeout(() => t.style.opacity = 0, 2200); };
 const N = id => parseInt(($(id) || {}).textContent) || 0;
 const sections = [["dash","Dashboard","home","#f472b6"],["users","Users","users","#38bdf8"],["lb","Leaderboard","trophy","#fbbf24"],["pay","Payment","wallet","#22c55e"],["proofs","Proof","doc","#a78bfa"],["wd","Withdrawal","card","#f59e0b"],["tasks","Tasks","check","#34d399"],["chat","Support","head","#60a5fa"],["refs","Referrals","uplus","#ec4899"]];
-const more = [["txn","Transactions","txn"],["ann","Announcements","ann"],["logs","Activity log","log"],["set","Settings","gear"]];
+const more = [["fraud","Fraud check","shield"],["txn","Transactions","txn"],["ann","Announcements","ann"],["logs","Activity log","log"],["set","Settings","gear"]];
 
 /* header */
 const hdr = document.querySelector(".hdr");
