@@ -94,8 +94,15 @@ const H = {
     tx.set(bref, { uid, amount: amt, title: "Mission: " + mid, at: Date.now(), day: today }); return { amt, balance }; });
  },
  async autoApprove(uid, d, email, dec){
+  const adm = isAdminTok(dec);
+  if(adm && d.force){ const n = await sweepDue(-1, null); await db.collection("adminLogs").add({ by: email || "", action: "Approve all proofs", detail: n + " proof(s) approved", at: Date.now() }); return { approved: n }; }
   const m = await autoMins(); if(!(m > 0)) return { approved: 0 };
-  return { approved: await sweepDue(m, isAdminTok(dec) && d.all ? null : uid) };
+  return { approved: await sweepDue(m, adm && d.all ? null : uid) };
+ },
+ async bootstrapAdmin(uid, d, email, dec){
+  if(!dec || dec.email !== ADMIN_EMAIL) throw new E(403, "Admins only.");
+  if(dec.admin === true) return { ok: true, already: true };
+  await admin.auth().setCustomUserClaims(uid, { admin: true }); return { ok: true };
  },
  async adminSetPassword(uid, d, email, dec){
   if(!isAdminTok(dec)) throw new E(403, "Admins only.");
