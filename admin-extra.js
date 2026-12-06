@@ -1,0 +1,76 @@
+/* Admin add-ons: dashboard, referrals, transactions, announcements, activity log. Reads/writes only existing collections + adminLogs. */
+(function(){
+const NEW = [["dash","Dashboard","bolt"],["refs","Referrals","users"],["txn","Transactions","wallet"],["ann","Announcements","chat"],["logs","Activity log","proofs"]];
+NEW.forEach(([k, t]) => { PT[k] = t; const d = document.createElement("div"); d.id = "t-" + k; d.className = "hide"; $("t-set").before(d); });
+const fmt = t => t ? new Date(t).toLocaleString("en-GB", {day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit"}) : "-";
+const sum = (a, f) => a.reduce((t, x) => t + (Number(f(x)) || 0), 0);
+const card = (l, v, k) => `<div class="card ${k || ""}"><span class="mu">${l}</span><b>${v}</b></div>`;
+const mail = uid => (USERS.find(u => u.id === uid) || {}).email || uid;
+const logA = (action, detail) => db.collection("adminLogs").add({by:(auth.currentUser || {}).email || "", action, detail:String(detail).slice(0, 300), at:Date.now()}).catch(() => {});
+
+const R = {
+ async dash(){
+  const el = $("t-dash"); el.innerHTML = '<div class="card mu">Loading…</div>';
+  const day = Date.now() - 864e5, wk = Date.now() - 7 * 864e5;
+  const [ts, ss] = await Promise.all([db.collection("tasks").get(), db.collection("submissions").get()]);
+  const subs = ss.docs.map(d => d.data()), tasks = ts.docs.map(d => d.data());
+  const st = s => subs.filter(x => x.status === s);
+  const paid = ALLWD.filter(w => w.status === "paid"), pend = ALLWD.filter(w => w.status === "pending"), dep = ALLPAY.filter(p => p.status === "approved");
+  el.innerHTML = `<div class="dg">
+   ${card("Total users", USERS.length)}${card("Active members", USERS.filter(u => u.activated).length)}
+   ${card("New today", USERS.filter(u => u.createdAt > day).length)}${card("New this week", USERS.filter(u => u.createdAt > wk).length)}
+   ${card("Deposits (memberships)", rs(sum(dep, p => p.amount)) + " · " + dep.length)}${card("Deposits pending", ALLPAY.filter(p => p.status === "pending").length, "warn")}
+   ${card("Total withdrawals paid", rs(sum(paid, w => w.amount)) + " · " + paid.length)}${card("Pending withdrawals", rs(sum(pend, w => w.amount)) + " · " + pend.length, "warn")}
+   ${card("User balances (owed)", rs(sum(USERS, u => u.balance)))}${card("Total earned by users", rs(sum(USERS, u => u.totalEarned)))}
+   ${card("Tasks live / total", tasks.filter(t => t.active).length + " / " + tasks.length)}${card("Proofs pending", st("pending").length, "warn")}
+   ${card("Proofs approved", st("approved").length)}${card("Proofs rejected", st("rejected").length)}
+   ${card("Referrals made", sum(USERS, u => u.refCount))}${card("Referral commission paid", rs(sum(USERS, u => u.refEarned)))}</div>
+   <div class="mu">Banned users: ${USERS.filter(u => u.banned).length}. Figures come straight from your database.</div>`;
+ },
+ refs(){
+  const top = USERS.filter(u => u.refCount > 0).sort((a, b) => b.refCount - a.refCount).slice(0, 30);
+  const unpaid = USERS.filter(u => u.referredBy && !u.refPaid && u.activated).length, wait = USERS.filter(u => u.referredBy && !u.activated).length;
+  $("t-refs").innerHTML = `<div class="dg">${card("Commission per referral", rs(CFG.refBonus))}${card("Total commission paid", rs(sum(USERS, u => u.refEarned)))}${card("Referred, not yet active", wait, "warn")}${card("Active but unpaid", unpaid, unpaid ? "warn" : "")}</div>
+   <div class="card"><h3 style="margin-top:0">Top referrers</h3>${top.map((u, i) => `<div class="lrow"><b>${i + 1}</b><div>${esc(u.email)}<small>Code ${esc(u.refCode || "-")}</small></div><em>${u.refCount} · ${rs(u.refEarned || 0)}</em></div>`).join("") || '<div class="mu">No referrals yet.</div>'}</div>`;
+ },
+ async txn(){
+  const el = $("t-txn"); el.innerHTML = '<div class="card mu">Loading…</div>';
+  const [b, l] = await Promise.all([db.collection("bonuses").orderBy("at", "desc").limit(100).get(), db.collection("balanceLogs").orderBy("at", "desc").limit(100).get()]);
+  const ev = [].concat(ALLWD.map(w => ({t:w.at, k:"Withdrawal · " + w.status, u:w.email, a:-w.amount})), b.docs.map(d => d.data()).map(x => ({t:x.at, k:x.title || "Bonus", u:mail(x.uid), a:x.amount})), l.docs.map(d => d.data()).map(x => ({t:x.at, k:"Admin adjustment", u:x.email, a:x.amount})))
+    .sort((x, y) => (y.t || 0) - (x.t || 0)).slice(0, 150);
+  el.innerHTML = `<div class="card"><input id="txq" placeholder="Filter by email or type" oninput="document.querySelectorAll('#txl .lrow').forEach(r=>r.style.display=r.textContent.toLowerCase().includes(this.value.toLowerCase())?'':'none')"><div id="txl">${ev.map(e => `<div class="lrow"><div>${esc(e.k)}<small>${esc(e.u || "")} · ${fmt(e.t)}</small></div><em class="${e.a >= 0 ? "p" : "m"}">${e.a >= 0 ? "+" : "-"}${rs(Math.abs(e.a))}</em></div>`).join("") || '<div class="mu">No transactions.</div>'}</div></div>`;
+ },
+ ann(){
+  $("t-ann").innerHTML = `<div class="card"><h3 style="margin-top:0">Announcement banner</h3><div class="mu">Shown to every user on the Home screen. Leave empty and save to remove it.</div>
+   <textarea id="annt" rows="4" maxlength="400" placeholder="Write your announcement…">${esc(CFG.announce || "")}</textarea>
+   <div class="row"><button onclick="saveAnn()">Publish</button><button class="g" onclick="saveAnn(true)">Remove banner</button></div><div id="annm" class="mu"></div></div>`;
+ },
+ async logs(){
+  const el = $("t-logs"); el.innerHTML = '<div class="card mu">Loading…</div>';
+  try{ const q = await db.collection("adminLogs").orderBy("at", "desc").limit(100).get();
+    el.innerHTML = `<div class="card">${q.docs.map(d => d.data()).map(x => `<div class="lrow"><div><b>${esc(x.action)}</b><small>${esc(x.detail)}</small><small>${esc(x.by)} · ${fmt(x.at)}</small></div></div>`).join("") || '<div class="mu">No actions recorded yet. New admin actions appear here.</div>'}</div>`;
+  }catch(e){ el.innerHTML = '<div class="card mu">Could not load: ' + esc(e.message) + '</div>'; }
+ }
+};
+window.saveAnn = async function(clear){
+  const v = clear ? "" : $("annt").value.trim().slice(0, 400);
+  try{ await db.collection("settings").doc("config").set({announce: v}, {merge: true}); CFG.announce = v; $("annt").value = v; $("annm").textContent = v ? "Published." : "Banner removed."; logA("Announcement", v || "(removed)"); }
+  catch(e){ $("annm").textContent = e.message; }
+};
+const _show = window.show; window.show = function(t){ _show(t); if(R[t]) Promise.resolve(R[t]()).catch(e => console.warn(e)); };
+const _l0 = window.load0; window.load0 = async function(){ await _l0(); addTabs(); if(!$("t-dash").classList.contains("hide") && R.dash) R.dash(); };
+function addTabs(){
+  NEW.forEach(([k, t, i]) => { if($("b-" + k)) return;
+    const b = document.createElement("button"); b.id = "b-" + k; b.setAttribute("onclick", `go('${k}')`); b.innerHTML = ic(i) + t + '<span class="nb"></span>';
+    $("tabs").insertBefore(b, k === "dash" ? $("tabs").firstChild : $("b-set")); });
+}
+/* record real admin decisions: logged only when the stored value actually changed */
+const wrap = (name, col, field, label) => { const o = window[name]; if(!o) return; window[name] = async function(...a){
+  const ref = db.collection(col).doc(a[0]); let b; try{ b = (await ref.get()).get(field); }catch(e){}
+  const r = await o.apply(this, a);
+  try{ const n = (await ref.get()).get(field); if(n !== b) logA(label, a[0] + ": " + b + " → " + n); }catch(e){}
+  return r; }; };
+wrap("appSub", "submissions", "status", "Task proof"); wrap("appWd", "withdrawals", "status", "Withdrawal"); wrap("appPay", "payments", "status", "Membership payment");
+wrap("ban", "users", "banned", "Ban status"); wrap("setActive", "users", "activated", "Membership"); wrap("adjBal", "users", "balance", "Balance adjustment");
+const _ss = window.saveSettings; if(_ss) window.saveSettings = async function(...a){ const r = await _ss.apply(this, a); logA("Settings saved", "config updated"); return r; };
+})();

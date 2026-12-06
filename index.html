@@ -3,7 +3,7 @@
 <head>
 <!-- BUILD no-otp 2026-11-18 -->
 <meta charset="UTF-8">
-<meta name="theme-color" content="#8a0000">
+<meta name="theme-color" content="#064e3b">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>TaskPey</title>
 <link rel="preconnect" href="https://firestore.googleapis.com">
@@ -343,6 +343,8 @@ html[data-theme=dark] .ico.ok{background:#12301c;color:#4ade80}html[data-theme=d
 .lvup{padding:10px 0}
 html[data-theme=dark] .bg1.on{background:#12301c}html[data-theme=dark] .bg1 b{color:#f6eaea}html[data-theme=dark] .banner{background:#2a1214}html[data-theme=dark] .banner b{color:#f6eaea}
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="premium.css">
 </head>
 <body>
 <div class="bg"><i style="--s:96px;left:-3%;top:6%;--d:14s;--l:0s"></i><i style="--s:70px;left:84%;top:12%;--d:11s;--l:-3s"></i><i style="--s:130px;left:-6%;top:38%;--d:17s;--l:-5s"></i><i style="--s:60px;left:90%;top:44%;--d:12s;--l:-2s"></i><i style="--s:84px;left:6%;top:76%;--d:15s;--l:-7s"></i><i style="--s:110px;left:78%;top:72%;--d:16s;--l:-4s"></i><i style="--s:44px;left:46%;top:90%;--d:10s;--l:-1s"></i></div>
@@ -420,6 +422,7 @@ html[data-theme=dark] .bg1.on{background:#12301c}html[data-theme=dark] .bg1 b{co
     <div id="banners"></div>
     <div class="card hero"><div class="mu">Available balance</div><div class="bal" id="bal">$0.00</div></div>
     <div class="card stat pl" id="hstats"></div>
+    <div id="dgrid"></div>
     <div class="card" id="wacard"></div>
     <div class="card"><h3>Withdraw money</h3>
       <select id="wm"><option>JazzCash</option><option>Easypaisa</option></select>
@@ -718,9 +721,10 @@ async function onUser(u){
     if(!ok){ $("ld").classList.add("hide"); $("nr").value = rc; $("needref").classList.remove("hide"); helpShow(true); return; }
     const co = lsGet("tp_co");
     newBonus = cfgOk ? Math.min(1000, Math.max(0, Number(CFG.signupBonus) || 0)) : 0;   // signup bonus goes straight into the wallet
-    await ur.set({email:u.email, balance:newBonus, signupBonus:newBonus, verified:false, refCode:genCode(), referredBy:rc, referrerUid:rUid, refEarned:0, refCount:0, createdAt:Date.now(),
+    await ur.set({email:u.email, balance:0, signupBonus:0, verified:false, refCode:genCode(), referredBy:rc, referrerUid:rUid, refEarned:0, refCount:0, createdAt:Date.now(),
       country:(COUNTRIES.some(c => c[0] === co) ? co : ""), fullName:lsGet("tp_fn") || ""});
     ["tp_ref","tp_co","tp_fn"].forEach(lsDel);
+    try{ await call("signupBonus"); }catch(e){ console.warn(e); }   // server adds the signup bonus
     d = await ur.get();
     if(newBonus > 0) toast("Welcome! Signup bonus " + usd(newBonus) + " (Rs " + newBonus + ") was added to your wallet. \u{1F381}");
   }
@@ -786,7 +790,7 @@ async function submitPay(){
 
 /* ---------- Home ---------- */
 async function loadHome(){
-  $("wmin").textContent = "Minimum " + usd(CFG.minWithdraw);
+  $("wmin").className = "wchips"; $("wmin").innerHTML = `<span>Available<b>${usd(ud.balance)}</b></span><span>Minimum<b>${usd(CFG.minWithdraw)}</b></span><span>Tax<b>${CFG.withdrawTax || 0}%</b></span>`;
   $("bal").textContent = usd(ud.balance); waCard();
   try{ const a = JSON.parse(lsGet("wacc") || "null"); if(a && !$("wn").value){ $("wm").value = a.m; $("wh").value = a.h; $("wn").value = a.n; } }catch(e){}
   const sd = (ic, n, l) => `<div><span class="si">${xi(ic)}</span><b>${usd(n)}</b>${l}</div>`;
@@ -794,12 +798,18 @@ async function loadHome(){
     const tw = ud.totalWithdrawn != null ? ud.totalWithdrawn : paid;
     const te = tasksEarned != null ? tasksEarned + (Number(ud.refEarned) || 0) + (Number(ud.signupBonus) || 0) : (ud.totalEarned != null ? ud.totalEarned : (Number(ud.balance) || 0) + paid);
     $("hstats").innerHTML = sd("trend", te, "Total earning") + sd("wallet", tw, "Total withdrawal");
+    window.__dg && window.__dg();
   };
   paint(0);
   const [q, sq] = await Promise.all([db.collection("withdrawals").where("uid","==",me.uid).get(), db.collection("submissions").where("uid","==",me.uid).get().catch(() => null)]);
   let paid = 0; q.forEach(d => { const w = d.data(); if(w.status === "paid") paid += Number(w.amount) || 0; });
   let te = null; if(sq){ te = 0; sq.forEach(d => { const x = d.data(); if(x.status === "approved") te += Number(x.reward) || 0; }); }
   paint(paid, te);
+  { const t0 = todayStart ? todayStart() : 0; let pw = 0, ta = 0, tp = 0, te2 = 0, pr = 0;
+    q.forEach(d => { const w = d.data(); if(w.status === "pending") pw += Number(w.amount) || 0; });
+    if(sq) sq.forEach(d => { const x = d.data(); if(x.status === "approved"){ ta++; if((x.reviewedAt || 0) >= t0) te2 += Number(x.reward) || 0; } else if(x.status === "pending"){ tp++; pr += Number(x.reward) || 0; } });
+    window.__dg = () => { const c = (l, v, k) => `<div class="card ${k || ""}"><span class="mu">${l}</span><b>${v}</b></div>`;
+      $("dgrid").innerHTML = c("Pending withdrawals", usd(pw)) + c("Pending task rewards", usd(pr), "gold") + c("Tasks completed", ta) + c("Tasks pending review", tp) + c("Earned today (tasks)", usd(te2)) + c("Friends joined", ud.refCount || 0) + c("Referral earnings", usd(ud.refEarned || 0)); }; window.__dg(); }
   const arr = q.docs.map(d => ({id: d.id, ...d.data()})).sort((x, y) => (y.at || 0) - (x.at || 0));
   arr.forEach(w => WD[w.id] = w);
   const stName = {paid:"Paid", pending:"Pending", rejected:"Rejected"};
@@ -956,6 +966,7 @@ function loadRefer(){
     ${ud.refCode ? `<div class="row"><button onclick="cp('${esc(c)}')">Copy code</button><button class="g" onclick="cp('${esc(link)}')">Copy invite link</button><button onclick="shareWA('${esc(link)}')">WhatsApp</button><button class="g" onclick="shareCard('${esc(link)}')">Share card</button></div>` : `<div class="mu">Creating your code…</div>`}</div>
     <div class="card stat pl"><div><b>${ud.refCount||0}</b><span class="mu">Friends joined</span></div><div><b>${usd(ud.refEarned||0)}</b><span class="mu">Earned</span></div></div>
     <div class="card"><b>Next milestone: ${Math.floor((ud.refCount||0)/5)*5+5} friends</b><div class="bar"><i style="width:${((ud.refCount||0)%5)*20}%"></i></div><div class="mu">${5-((ud.refCount||0)%5)} more friend(s) to go. Total earned from referrals: ${usd(ud.refEarned||0)}</div></div>
+    <div class="card"><b>Commission details</b><div class="mu">You earn ${usd(CFG.refBonus)} once per friend, after the friend's membership is approved. Friends who have not been approved yet earn you nothing until then. Commission is added to your balance automatically.</div></div>
     <div id="flist"></div>`;
   loadFriends();
 }
@@ -966,7 +977,7 @@ async function loadFriends(){
     const q = await db.collection("profiles").where("refUid", "==", me.uid).get();
     const arr = q.docs.map(d => d.data()).sort((a, b) => (b.at || 0) - (a.at || 0));
     const okImg = p => /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(p || "");
-    let h = `<h3>My friends (${arr.length})</h3>` + (arr.length ? "" : `<div class="card mu">No friends have joined with your code yet.</div>`);
+    let h = `<h3>My friends (${arr.length}) · ${arr.filter(f => f.active).length} active</h3>` + (arr.length ? "" : `<div class="card mu">No friends have joined with your code yet.</div>`);
     arr.forEach(f => { h += `<div class="card"><div class="fr"><div class="fav">${okImg(f.photo) ? `<img src="${f.photo}" alt="">` : xi("user")}</div>
       <div class="pt"><b>${esc(f.name || "Friend")}</b><span>Team: ${esc(f.team || 0)} members</span><span>Total earning: <em style="font-style:normal;font-weight:700;color:var(--pr2)">${usd(f.earned || 0)}</em></span></div>
       <span class="tag ${f.active ? "" : "no"}">${f.active ? "Active" : "Not active yet"}</span></div></div>`; });
@@ -1478,5 +1489,50 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.__ip =
 async function installApp(){ const e = window.__ip; if(!e) return; e.prompt(); await e.userChoice.catch(() => {}); window.__ip = null; loadProfile(); }
 if("serviceWorker" in navigator && /^https?:/.test(location.protocol)) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>
+<script>
+/* count-up on the balance whenever it changes (display only) */
+(function(){const el=document.getElementById("bal");if(!el)return;let last=0,busy=false;
+new MutationObserver(()=>{if(busy)return;const t=el.textContent,v=parseFloat(t.replace(/[^0-9.]/g,""))||0,dec=(t.split(".")[1]||"").length;
+if(matchMedia("(prefers-reduced-motion:reduce)").matches||v===last){last=v;return}
+const a=last,s=performance.now();last=v;busy=true;(function f(n){const k=Math.min(1,(n-s)/700),e=1-Math.pow(1-k,3);el.textContent="$"+(a+(v-a)*e).toFixed(dec);if(k<1)requestAnimationFrame(f);else{el.textContent=t;busy=false}})(s)}).observe(el,{childList:true,characterData:true,subtree:true})})();
+</script>
+<script>
+/* ===== Secure money actions: all balance changes now happen in Cloud Functions ===== */
+/* >>> put YOUR Netlify site address here (no trailing slash) <<< */
+const API = "https://YOUR-SITE.netlify.app/api/";
+const call = async (n, d) => {
+  const t = await auth.currentUser.getIdToken();
+  const r = await fetch(API + n, {method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer " + t}, body:JSON.stringify(d || {})});
+  const j = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error(j.error || "Request failed");
+  return j;
+};
+const syncUd = r => { ud.balance = r.balance; writeCache(me.uid, ud); };
+async function claimDaily(){
+  try{ const r = await call("claimDaily"); ud.lastCheckin = r.day; ud.streak = r.streak; syncUd(r);
+    toast("Daily bonus added: " + usd(r.amt)); loadRewards(); setTimeout(loadFeed, 1200); }catch(e){ alert(e.message); }
+}
+async function claimMission(mid){
+  try{ const r = await call("claimMission", {id: mid}); syncUd(r); confetti(); toast("Mission reward: " + usd(r.amt)); await loadFeed(); loadRewards(); }catch(e){ alert(e.message); }
+}
+async function spinNow(){
+  if(ud.lastSpin === dkey()) return; $("wheel").classList.add("spin");
+  try{ const [r] = await Promise.all([call("spin"), new Promise(x => setTimeout(x, 1700))]);
+    ud.lastSpin = r.day; syncUd(r); confetti(); toast("You won " + usd(r.amt) + "!"); loadRewards(); setTimeout(loadFeed, 1200);
+  }catch(e){ $("wheel").classList.remove("spin"); alert(e.message); }
+}
+async function withdraw(){
+  const amount = wdPkr(), number = $("wn").value.trim(), holder = $("wh").value.trim().slice(0, 40), method = $("wm").value;
+  if(holder.length < 3) return alert("Enter the account holder name (as on your account).");
+  if(!number || !(amount >= CFG.minWithdraw)) return alert("Enter account number and amount (minimum " + usd(CFG.minWithdraw) + ")");
+  if(amount > ud.balance) return alert("Insufficient balance");
+  const c = taxCalc(amount);
+  if(!(await uiConfirm("Withdraw " + usd(amount) + "?", "Tax (" + (CFG.withdrawTax || 0) + "%): " + usd(c.fee) + "\nYou will receive: " + usd(c.net) + " (Rs " + c.net + ")", "Withdraw"))) return;
+  try{ await call("requestWithdrawal", {amount, number, holder, method}); }catch(e){ return alert(e.message); }
+  lsSet("wacc", JSON.stringify({m:method, h:$("wh").value, n:$("wn").value})); $("wa").value = ""; $("wh").value = ""; $("wn").value = "";
+  taxPreview(); toast("Withdrawal requested"); loadHome();
+}
+</script>
+<script src="premium.js"></script>
 </body>
 </html>
