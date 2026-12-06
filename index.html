@@ -1499,7 +1499,7 @@ const a=last,s=performance.now();last=v;busy=true;(function f(n){const k=Math.mi
 <script>
 /* ===== Secure money actions: all balance changes now happen in Cloud Functions ===== */
 /* >>> put YOUR Netlify site address here (no trailing slash) <<< */
-const API = "https://YOUR-SITE.netlify.app/api/";
+const API = "https://taskpey-github-io.netlify.app/api/";
 const call = async (n, d) => {
   const t = await auth.currentUser.getIdToken();
   const r = await fetch(API + n, {method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer " + t}, body:JSON.stringify(d || {})});
