@@ -33,9 +33,9 @@ if(app){ new MutationObserver(sync).observe(app, {attributes: true, attributeFil
 /* menu sheet */
 const sh = document.createElement("div"); sh.id = "skinSheet"; sh.innerHTML = '<div class="box" id="skinBox"></div>'; document.body.appendChild(sh);
 sh.addEventListener("click", e => { if(e.target === sh) sh.classList.remove("on"); });
-window.__go = t => { sh.classList.remove("on"); if(t === "out"){ if(confirm("Log out?")) auth.signOut(); } else show(t); };
+window.__go = t => { sh.classList.remove("on"); if(t === "support"){ try{ toggleChat(); }catch(e){} return; } if(t === "out"){ if(confirm("Log out?")) auth.signOut(); } else show(t); };
 const hb = document.getElementById("hbtn");
-if(hb) hb.onclick = () => { document.getElementById("skinBox").innerHTML = "<h3>Menu</h3>" + [["home","Home"],["tasks","Tasks"],["refer","Refer & Earn"],["rewards","Daily Rewards"],["profile","Profile"],["out","Logout"]].map(x => `<button class="srow" onclick="__go('${x[0]}')"><span>${x[1]}</span>${svg("arr", ' width="16" height="16" style="stroke:#fff;fill:none;stroke-width:2.5"')}</button>`).join(""); sh.classList.add("on"); };
+if(hb) hb.onclick = () => { document.getElementById("skinBox").innerHTML = "<h3>Menu</h3>" + [["home","Home"],["tasks","Tasks"],["refer","Refer & Earn"],["rewards","Daily Rewards"],["profile","Profile"]].concat(((document.getElementById("cfab") || {classList: {contains: () => true}}).classList.contains("hide")) ? [] : [["support","Support" + ((document.getElementById("cbd") || {}).textContent ? " (" + document.getElementById("cbd").textContent + " new)" : "")]]).concat([["out","Logout"]]).map(x => `<button class="srow" onclick="__go('${x[0]}')"><span>${x[1]}</span>${svg("arr", ' width="16" height="16" style="stroke:#fff;fill:none;stroke-width:2.5"')}</button>`).join(""); sh.classList.add("on"); };
 
 /* home: wallet picture, hide-balance eye, Withdraw button, Daily Rewards banner */
 let built = false;

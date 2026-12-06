@@ -802,10 +802,11 @@ async function loadHome(){
   const paint = (paid, tasksEarned) => {
     const tw = ud.totalWithdrawn != null ? ud.totalWithdrawn : paid;
     const te = tasksEarned != null ? tasksEarned + (Number(ud.refEarned) || 0) + (Number(ud.signupBonus) || 0) : (ud.totalEarned != null ? ud.totalEarned : (Number(ud.balance) || 0) + paid);
+    window.__lastPaint = {p: paid, t: tasksEarned};
     $("hstats").innerHTML = sd("trend", te, "Total earning") + sd("wallet", tw, "Total withdrawal");
     window.__dg && window.__dg();
   };
-  paint(0);
+  if(window.__lastPaint) paint(window.__lastPaint.p, window.__lastPaint.t); else paint(0);
   const [q, sq] = await Promise.all([db.collection("withdrawals").where("uid","==",me.uid).get(), db.collection("submissions").where("uid","==",me.uid).get().catch(() => null)]);
   let paid = 0; q.forEach(d => { const w = d.data(); if(w.status === "paid") paid += Number(w.amount) || 0; });
   let te = null; if(sq){ te = 0; sq.forEach(d => { const x = d.data(); if(x.status === "approved") te += Number(x.reward) || 0; }); }
@@ -1400,7 +1401,7 @@ function renderBanners(){
   const a = (CFG.announce || "").trim(); if(a && lsGet("ann") !== hsh(a)) h += `<div class="banner lux"><div class="lxi"><svg viewBox="0 0 24 24"><path d="M3 10v4h3l8 4V6L6 10zM17 9a4 4 0 010 6M19.500 6.500a8 8 0 010 11"/></svg></div><div class="pt"><small>\u2726 ANNOUNCEMENT \u2726</small><span>${esc(a)}</span></div><button class="xb2" onclick="closeAnn()" aria-label="Dismiss">\u00d7</button></div>`;
   const yk = dkey(new Date(Date.now() - 864e5));
   if(ud.lastCheckin === yk && Number(ud.streak) > 0) h += `<div class="banner warn" onclick="show('rewards')"><div class="pt"><b>${ud.streak}-day streak at risk</b><span>Claim today's bonus before midnight to keep it.</span></div></div>`;
-  el.innerHTML = h;
+  if(el.dataset.h !== h){ el.innerHTML = h; el.dataset.h = h; }
 }
 function closeAnn(){ lsSet("ann", hsh((CFG.announce || "").trim())); renderBanners(); }
 const _lh = loadHome; window.loadHome = async function(){ const r = _lh.apply(this, arguments); renderBanners(); return r; };

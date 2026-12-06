@@ -66,3 +66,4 @@ html[data-theme=dark] .st.rejected{background:rgba(220,70,60,.16);color:#ff8d84}
 html[data-theme=dark] #pbar{background:var(--bg)}html[data-theme=dark] #pbar b,html[data-theme=dark] .ui b{color:var(--tx)}
 html[data-theme=dark] #tabs button,html[data-theme=dark] #tabs button.on{color:var(--tx)}html[data-theme=dark] #tabs button.on .ic{color:var(--pr)}
 html[data-theme=dark] .uav{background:var(--soft);color:var(--pr)}.urow:active{background:var(--soft)!important}
+#v-home>.card,#dgrid>.card{animation:none!important}
