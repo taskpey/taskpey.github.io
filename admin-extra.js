@@ -64,13 +64,73 @@ function addTabs(){
     const b = document.createElement("button"); b.id = "b-" + k; b.setAttribute("onclick", `go('${k}')`); b.innerHTML = ic(i) + t + '<span class="nb"></span>';
     $("tabs").insertBefore(b, k === "dash" ? $("tabs").firstChild : $("b-set")); });
 }
+/* ===== FAST approvals: screen updates instantly, saving happens in the background ===== */
+(function(){
+  const bx = document.createElement("div"); bx.id = "fastToast"; bx.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#0b1311;color:#fff;padding:10px 18px;border-radius:99px;font-weight:700;font-size:14px;z-index:9999;opacity:0;pointer-events:none;transition:opacity .2s";
+  document.body.appendChild(bx);
+  const say = m => { bx.textContent = m; bx.style.opacity = 1; clearTimeout(say.t); say.t = setTimeout(() => bx.style.opacity = 0, 1600); };
+  const dropCard = sel => { const b = document.querySelector(sel); const c = b && b.closest(".card"); if(c) c.remove(); };
+  const bump = (id, n) => { const e = $(id); if(e){ const v = (parseInt(e.textContent) || 0) + n; e.textContent = v > 0 ? v : ""; } };
+  let lt; const lazyLoad = () => { clearTimeout(lt); lt = setTimeout(() => load(), 3000); };   // one quiet refresh, never blocks you
+  const resub = () => { try{ if(subsUnsub){ subsUnsub(); subsUnsub = null; } watchSubs(); }catch(e){} };
+
+  window.appSub = async function(id, ok){
+    let reason = "";
+    if(!ok){ reason = prompt("Reason for rejection (the user will see it):", "Screenshot is not clear or the task was not completed"); if(reason === null) return; }
+    dropCard(`button[onclick^="appSub('${id}'"]`); bump("nb-proofs", -1); say(ok ? "Approved \u2713" : "Rejected");
+    const ref = db.collection("submissions").doc(id); let info = null;
+    try{
+      await db.runTransaction(async tx => {
+        const s = await tx.get(ref), x = s.data(); if(!x || x.status !== "pending") return;
+        const uref = db.collection("users").doc(x.uid), pref = db.collection("profiles").doc(x.uid), tref = db.collection("tasks").doc(x.taskId);
+        const [u, pr, td] = await Promise.all([tx.get(uref), tx.get(pref), tx.get(tref)]);   // all reads at once = fewer round trips
+        info = {uid: x.uid, reward: x.reward, title: x.taskTitle};
+        if(ok){ tx.update(uref, {balance: r6((u.data().balance || 0) + x.reward), totalEarned: inc(x.reward)});
+          if(pr.exists){ const wk = weekKey(), pd = pr.data() || {}; tx.update(pref, {earned: inc(x.reward), wk, wt: pd.wk === wk ? (Number(pd.wt) || 0) + 1 : 1}); } }
+        else if(td.exists) tx.update(tref, {taken: Math.max(0, (td.data().taken || 0) - 1)});
+        tx.update(ref, ok ? {status: "approved", reviewedAt: Date.now()} : {status: "rejected", reviewedAt: Date.now(), reason: reason.trim().slice(0, 200)});
+      });
+      if(info){ logA(ok ? "Task proof approved" : "Task proof rejected", (info.title || id) + " · " + info.uid);
+        if(ok){ const u = USERS.find(x => x.id === info.uid); if(u){ u.balance = r6((u.balance || 0) + info.reward); try{ renderUsers(); }catch(e){} } payReferral(info.uid).catch(() => {}); } }
+    }catch(e){ alert(e.message); resub(); }
+  };
+
+  window.appPay = async function(uid, ok){
+    dropCard(`button[onclick^="appPay('${uid}'"]`); bump("nb-pay", -1); say(ok ? "Approved \u2713" : "Rejected");
+    const b = db.batch();
+    b.update(db.collection("payments").doc(uid), {status: ok ? "approved" : "rejected"});
+    if(ok) b.update(db.collection("users").doc(uid), {activated: true, activatedAt: Date.now()});
+    try{ await b.commit(); logA(ok ? "Membership payment approved" : "Membership payment rejected", uid); if(ok) payReferral(uid).catch(() => {}); lazyLoad(); }
+    catch(e){ alert(e.message); load(); }
+  };
+
+  window.appWd = async function(id, ok){
+    let reason = "";
+    if(!ok){ reason = prompt("Reason for rejection (the user will see it):", "Wrong account number or name"); if(reason === null) return; }
+    dropCard(`button[onclick^="appWd('${id}'"]`); bump("nb-wd", -1); say(ok ? "Marked paid \u2713" : "Rejected");
+    const ref = db.collection("withdrawals").doc(id); let done = null;
+    try{
+      await db.runTransaction(async tx => {
+        const s = await tx.get(ref), x = s.data(); if(!x || x.status !== "pending") return;
+        if(ok){ const uref = db.collection("users").doc(x.uid), u = await tx.get(uref);
+          if((u.data().balance || 0) < x.amount) throw new Error("User balance is too low");
+          tx.update(uref, {balance: r6(u.data().balance - x.amount), totalWithdrawn: inc(x.amount)}); }
+        const fee = Math.ceil(Number(x.amount) * (CFG.withdrawTax || 0) / 100);
+        tx.update(ref, ok ? {status: "paid", fee, net: Number(x.amount) - fee, doneAt: Date.now(), paidAt: Date.now(), reviewedAt: Date.now()} : {status: "rejected", doneAt: Date.now(), reviewedAt: Date.now(), reason: reason.trim().slice(0, 200)});
+        done = {...x, fee, net: Number(x.amount) - fee};
+      });
+      if(done){ logA(ok ? "Withdrawal paid" : "Withdrawal rejected", id + " · " + (done.email || done.uid) + " · " + done.amount);
+        if(ok) db.collection("payouts").doc(id).set({name: maskName(done.holder || done.email), amount: Number(done.net) || 0, method: done.method || "", at: Date.now()}).catch(() => {}); }
+      lazyLoad();
+    }catch(e){ alert(e.message); load(); }
+  };
+})();
 /* record real admin decisions: logged only when the stored value actually changed */
 const wrap = (name, col, field, label) => { const o = window[name]; if(!o) return; window[name] = async function(...a){
   const ref = db.collection(col).doc(a[0]); let b; try{ b = (await ref.get()).get(field); }catch(e){}
   const r = await o.apply(this, a);
   try{ const n = (await ref.get()).get(field); if(n !== b) logA(label, a[0] + ": " + b + " → " + n); }catch(e){}
   return r; }; };
-wrap("appSub", "submissions", "status", "Task proof"); wrap("appWd", "withdrawals", "status", "Withdrawal"); wrap("appPay", "payments", "status", "Membership payment");
 wrap("ban", "users", "banned", "Ban status"); wrap("setActive", "users", "activated", "Membership"); wrap("adjBal", "users", "balance", "Balance adjustment");
 const _ss = window.saveSettings; if(_ss) window.saveSettings = async function(...a){ const r = await _ss.apply(this, a); logA("Settings saved", "config updated"); return r; };
 })();
