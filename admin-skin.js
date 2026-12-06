@@ -26,15 +26,17 @@ hdr.innerHTML = `<button class="hb" id="hbtn" aria-label="Menu">${svg("menu")}</
 const hs = document.createElement("div"); hs.id = "homeSkin"; $("stats").before(hs);
 function tile(a, b, gl, ic, num, label, to, sm){ return `<button class="tile" style="--a:${a};--b:${b};--gl:${gl}" onclick="go('${to}')"><span class="ti">${svg(ic)}</span><div><b class="${sm ? "sm" : ""}">${num}</b><span class="l">${label}</span></div><span class="ar">${svg("arr")}</span><svg class="wv" viewBox="0 0 100 40"><path d="M0 38L25 24l18 8 22-20 15 8 20-14" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg></button>`; }
 function renderHome(){
-  const t0 = new Date().setHours(0, 0, 0, 0), email = (auth.currentUser || {}).email || "";
+  let S = null; const t0 = new Date().setHours(0, 0, 0, 0), email = (auth.currentUser || {}).email || "";
   const paid = ALLWD.filter(w => w.status === "paid").reduce((t, w) => t + (Number(w.net != null ? w.net : w.amount) || 0), 0);
   const today = USERS.filter(u => u.activatedAt >= t0).length * (Number(CFG.planFee) || 0);
   const pp = ALLPAY.filter(p => p.status === "pending").length, pw = ALLWD.filter(w => w.status === "pending").length, pf = N("nb-proofs");
-  const badge = {pay: pp, wd: pw, proofs: pf};
+  S = {users: USERS.length, banned: USERS.filter(u => u.banned).length, active: USERS.filter(u => u.activated).length, pf, paid, today, pp, pw};
+  if(!USERS.length){ try{ const c = JSON.parse(localStorage.getItem("tp_adm_home") || "null"); if(c) S = c; }catch(e){} } else { try{ localStorage.setItem("tp_adm_home", JSON.stringify(S)); }catch(e){} }
+  const badge = {pay: S.pp, wd: S.pw, proofs: S.pf};
   hs.innerHTML = `<div class="prof"><div class="pa">${AV}<i class="dot"></i></div><div class="pn"><b>Admin Panel</b><div class="rl">${svg("crown")}Super Administrator</div></div><button onclick="__prof()">${svg("users", ' style="width:18px;height:18px;vertical-align:-4px;margin-right:6px;stroke:#fff;fill:none;stroke-width:2"')}Profile</button></div>
-  <div class="tiles">${tile("#1d6bff", "#0b2a8c", "rgba(29,107,255,.45)", "users", USERS.length, "Total Users", "users")}${tile("#16a34a", "#064e3b", "rgba(22,163,74,.4)", "ban", USERS.filter(u => u.banned).length, "Banned Users", "users")}
-  ${tile("#7c3aed", "#3b1a8c", "rgba(124,58,237,.5)", "shield", USERS.filter(u => u.activated).length, "Active Users", "users")}${tile("#f59e0b", "#92400e", "rgba(245,158,11,.4)", "coins", pf, "Pending Proofs", "proofs")}
-  ${tile("#10b981", "#065f46", "rgba(16,185,129,.4)", "wallet", "Rs " + paid, "Total Payouts", "wd", 1)}${tile("#ec4899", "#9d174d", "rgba(236,72,153,.45)", "chart", "Rs " + today, "Today Earnings", "dash", 1)}</div>
+  <div class="tiles">${tile("#1d6bff", "#0b2a8c", "rgba(29,107,255,.45)", "users", S.users, "Total Users", "users")}${tile("#16a34a", "#064e3b", "rgba(22,163,74,.4)", "ban", S.banned, "Banned Users", "users")}
+  ${tile("#7c3aed", "#3b1a8c", "rgba(124,58,237,.5)", "shield", S.active, "Active Users", "users")}${tile("#f59e0b", "#92400e", "rgba(245,158,11,.4)", "coins", S.pf, "Pending Proofs", "proofs")}
+  ${tile("#10b981", "#065f46", "rgba(16,185,129,.4)", "wallet", "Rs " + S.paid, "Total Payouts", "wd", 1)}${tile("#ec4899", "#9d174d", "rgba(236,72,153,.45)", "chart", "Rs " + S.today, "Today Earnings", "dash", 1)}</div>
   <div class="qa-box"><div class="qh">${svg("tool")}<div><b>Quick Access</b><small>Manage your platform easily</small></div><button onclick="__all()">View All ${svg("arr", ' style="width:12px;height:12px;stroke:#fff;fill:none;stroke-width:3;vertical-align:-1px"')}</button></div>
   <div class="qg">${sections.map(s => `<button class="qa" style="--c:${s[3]}" onclick="go('${s[0]}')">${svg(s[2])}${s[1]}${badge[s[0]] ? `<em>${badge[s[0]]}</em>` : ""}</button>`).join("")}</div></div>
   <div class="prem">${svg("crown")}<div><b>TaskPey Premium Panel</b><small>Manage · Monitor · Grow</small></div><button onclick="go('set')">Settings</button></div>`;
@@ -48,7 +50,13 @@ sh.addEventListener("click", e => { if(e.target === sh) sh.classList.remove("on"
 const open = (title, rows) => { $("skinBox").innerHTML = `<h3>${title}</h3>` + rows; sh.classList.add("on"); };
 window.__nav2 = t => { sh.classList.remove("on"); go(t); };
 window.__all = () => open("All sections", sections.concat(more).map(s => `<button class="srow" onclick="__nav2('${s[0]}')"><span>${s[1]}</span>${svg("arr", ' style="width:16px;height:16px;stroke:#fff;fill:none;stroke-width:2.5"')}</button>`).join(""));
-window.__prof = () => say((auth.currentUser || {}).email || "Admin");
+window.__prof = () => open("Profile", `<div class="mu" style="margin-bottom:10px">${esc((auth.currentUser || {}).email || "")}</div><h3 style="font-size:17px">Change my password</h3><input id="cp0" type="password" placeholder="Current password" autocomplete="current-password"><input id="cp1" type="password" placeholder="New password (8+ characters)" autocomplete="new-password"><input id="cp2" type="password" placeholder="Repeat new password" autocomplete="new-password"><button onclick="__chgpw()" style="width:100%;margin-top:8px">Save new password</button><div id="cpm" class="mu" style="margin-top:8px"></div>`);
+window.__chgpw = async () => { const u = auth.currentUser, m = $("cpm"), a = $("cp0").value, b = $("cp1").value, c = $("cp2").value;
+  if(b.length < 8) return m.textContent = "New password must be 8+ characters."; if(b !== c) return m.textContent = "The two new passwords do not match."; m.textContent = "Saving\u2026";
+  try{ await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, a)); await u.updatePassword(b); ["cp0","cp1","cp2"].forEach(i => $(i).value = ""); m.textContent = "Password changed."; }
+  catch(e){ m.textContent = /password|credential/i.test((e.code || "") + e.message) ? "Current password is wrong." : e.message; } };
+// Back button: a page opened directly (reload) still goes back to the dashboard, not out of the site
+try{ if(location.hash.length > 1 && !history.state){ const h = location.hash; history.replaceState({base: 1}, "", location.pathname + location.search); history.pushState({sub: 1}, "", location.pathname + location.search + h); } }catch(e){}
 $("hbtn").onclick = window.__all;
 $("bell").onclick = () => { const pf = N("nb-proofs"), pp = ALLPAY.filter(p => p.status === "pending").length, pw = ALLWD.filter(w => w.status === "pending").length;
   const r = [["proofs", "Task proofs waiting", pf], ["pay", "Membership payments waiting", pp], ["wd", "Withdrawals waiting", pw]].filter(x => x[2]);
@@ -60,7 +68,7 @@ nav.innerHTML = `<button data-k="" onclick="go('')">${svg("home")}Home</button><
 document.body.appendChild(nav);
 const mark = () => { let h = ""; try{ h = decodeURIComponent(location.hash.slice(1)); }catch(e){} nav.querySelectorAll("button[data-k]").forEach(b => b.classList.toggle("on", b.dataset.k === (h === "logs" || h === "set" ? h : ""))); };
 addEventListener("hashchange", mark); mark();
-const sync = () => document.body.classList.toggle("in", !$("panel").classList.contains("hide"));
+const sync = () => { const on = !$("panel").classList.contains("hide"); document.body.classList.toggle("in", on); if(on && !hs.innerHTML){ try{ renderHome(); }catch(e){} } };
 new MutationObserver(sync).observe($("panel"), {attributes: true, attributeFilter: ["class"]}); sync();
 
 const _l0 = window.load0; window.load0 = async function(){ await _l0(); try{ renderHome(); }catch(e){ console.warn(e); } };

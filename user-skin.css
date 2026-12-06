@@ -84,3 +84,50 @@ html body .sheet{background:#120d4a;border:1px solid rgba(139,92,246,.5);color:#
 #hstats b,.stat.pl b{color:#fff}
 .hero{gap:10px;padding:16px 14px}.hero .wal{width:58px;height:58px}.hero .bal{font-size:28px}.hero .mu{font-size:15px}
 .wbtn{padding:11px 13px;font-size:15px}
+
+/* loader: purple instead of red */
+.sp::before{background:conic-gradient(from 0deg,transparent 0 25%,#c084fc,#8b5cf6,#6366f1)}
+.sp::after{background:linear-gradient(135deg,#c084fc,#5b21b6);box-shadow:0 0 22px rgba(167,139,250,.85)}
+.ldbar{background:rgba(139,92,246,.2)}.ldbar::after{background:linear-gradient(90deg,#c084fc,#8b5cf6,#6366f1)}
+#ld{background:var(--card)!important}
+
+/* ===== round 4: clearer buttons on Refer / Tasks / Profile, tidy header, support button ===== */
+#app{padding-bottom:128px}
+.hdr{gap:6px}.hb,#bell{width:40px;height:40px}.hb svg,#bell svg{width:25px;height:25px}
+.hdr .logo,.hdr .logo svg{width:40px;height:40px}.hdr h1{font-size:23px}.hdr .mu{font-size:11px;white-space:nowrap;overflow:visible}
+#avt{width:46px;height:46px}#bellb{top:-3px;right:-5px;min-width:18px;height:18px;font-size:11px}
+/* support: small round icon, never covers text */
+#cfab,#hfab{right:12px!important;bottom:calc(98px + env(safe-area-inset-bottom,0px))!important;width:52px;height:52px;padding:0!important;border-radius:50%!important;font-size:0!important;display:grid!important;place-items:center;background:linear-gradient(135deg,#fbbf24,#f59e0b)!important;color:#2b1a00!important;box-shadow:0 6px 18px rgba(245,158,11,.55)!important;animation:none!important}
+#cfab svg,#hfab svg{width:26px;height:26px;margin:0!important;stroke:#2b1a00}
+#cfab .bd{top:-4px;right:-4px;background:#ff3b5c}
+/* every plain secondary button is easier to see */
+button.g{background:rgba(139,92,246,.24);color:#fff;border:1.5px solid rgba(167,139,250,.7);font-weight:700}
+/* Refer page: 2 x 2 colourful buttons */
+.row:has(> button:nth-child(4)){display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.row:has(> button:nth-child(4)) button{width:100%;min-height:52px;padding:12px 8px;font-size:15px;border-radius:14px;border:0;color:#fff;font-weight:800}
+.row:has(> button:nth-child(4)) button:nth-child(1){background:linear-gradient(135deg,#8b5cf6,#4f46e5)}
+.row:has(> button:nth-child(4)) button:nth-child(2){background:linear-gradient(135deg,#0ea5e9,#2563eb)}
+.row:has(> button:nth-child(4)) button:nth-child(3){background:linear-gradient(135deg,#22c55e,#15803d)}
+.row:has(> button:nth-child(4)) button:nth-child(4){background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#2b1a00}
+.code{font-size:34px;letter-spacing:.18em;text-align:center;padding:16px;border:2px dashed #a78bfa;border-radius:18px;background:rgba(139,92,246,.16);box-shadow:0 0 22px rgba(139,92,246,.35)}
+#v-refer .stat b{color:#fcd34d}
+/* Tasks: full-width, clearly different actions */
+.tk{border-left:1px solid var(--bd);box-shadow:inset 0 3px 0 #a78bfa,var(--sh);padding:16px}
+.tk .row,.tk .row a{display:block}
+.tk .row a{text-decoration:none}
+.tk .row a button{width:100%;padding:13px;font-size:16px;background:linear-gradient(135deg,#0ea5e9,#2563eb);border:0;color:#fff}
+.tk>button.g,.tk .row button.g{width:100%;padding:13px;border:1.5px dashed #c4b5fd;background:rgba(139,92,246,.14);display:flex;align-items:center;justify-content:center;gap:8px}
+.tk>button:not(.g),.tk .row button:not(.g){width:100%;padding:14px;font-size:16px;margin-top:8px;background:linear-gradient(135deg,#a855f7,#ec4899);border:0;box-shadow:0 0 16px rgba(217,70,239,.45)}
+.tk input:not([type=file]){margin-top:10px}
+.tk .tag.s-ok{background:rgba(34,197,94,.22);color:#86efac;border:1px solid rgba(34,197,94,.6)}
+.tk .tag.s-pe{background:rgba(251,191,36,.2);color:#fde68a;border:1px solid rgba(251,191,36,.6)}
+.tk .tag.s-no{background:rgba(244,63,94,.2);color:#fda4af;border:1px solid rgba(244,63,94,.6)}
+/* Profile rows */
+.prow{display:flex;align-items:center;gap:14px;padding:14px;margin:0 0 10px;border-radius:18px;border:1px solid var(--bd);background:var(--card);box-shadow:var(--sh)}
+.prow:active{background:rgba(139,92,246,.3)}
+.prow .pi,.sec .pi{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,rgba(139,92,246,.45),rgba(79,70,229,.45));color:#fff}
+.prow .pt{flex:1;min-width:0}.prow .pt b{display:block;color:#fff;font-size:17px}.prow .pt span{color:var(--mu);font-size:14px;overflow-wrap:anywhere}
+.prow>svg{width:22px;height:22px;stroke:#c4b5fd;fill:none;stroke-width:2.5;flex:none}
+.pstat{display:flex;align-items:center;gap:14px;padding:14px;border-radius:18px;border:1px solid rgba(34,197,94,.55);background:rgba(34,197,94,.12)}
+.pstat .pt{flex:1}.pstat .pt b{color:#fff}.pstat .pt span{color:#bbf7d0}
+.tk .row a button.g{width:100%;padding:13px;font-size:16px;background:linear-gradient(135deg,#0ea5e9,#2563eb);border:0;color:#fff;display:block}

@@ -7,6 +7,19 @@ const LOGO = '<svg viewBox="0 0 48 48"><defs><linearGradient id="ulg" x1="0" y1=
 const WALLET = '<svg class="wal" viewBox="0 0 96 96"><defs><linearGradient id="wg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset="1" stop-color="#5b21b6"/></linearGradient></defs><circle cx="44" cy="30" r="14" fill="#fbbf24"/><circle cx="58" cy="26" r="12" fill="#f59e0b"/><rect x="8" y="34" width="66" height="46" rx="12" fill="url(#wg)"/><rect x="50" y="48" width="30" height="20" rx="8" fill="#7c3aed" stroke="#c4b5fd" stroke-width="2"/><circle cx="64" cy="58" r="4" fill="#fbbf24"/><circle cx="76" cy="84" r="8" fill="#fbbf24"/></svg>';
 const GIFT = '<svg viewBox="0 0 96 96"><rect x="12" y="38" width="72" height="48" rx="6" fill="#f59e0b"/><rect x="8" y="28" width="80" height="16" rx="5" fill="#fbbf24"/><rect x="43" y="28" width="10" height="58" fill="#ef4444"/><path d="M48 28C34 28 28 12 38 12s10 10 10 16zM48 28c0-6 0-16 10-16s-4 16-10 16z" fill="#fde047"/></svg>';
 
+/* open instantly from the saved copy of the account, then let sign-in confirm it in the background */
+try{ const c = readCache(); if(!me && c && c.ud && c.ud.verified && c.ud.activated && !c.ud.banned && !(typeof qref !== "undefined" && qref)){
+  window.__opt = c.uid; me = {uid: c.uid, email: c.ud.email || ""}; ud = c.ud; if(c.cfg) CFG = {...DEF, ...c.cfg};
+  $("auth").classList.add("hide"); $("ld").classList.add("hide"); $("lo").classList.remove("hide"); mountApp(); show("home", true); } }catch(e){ window.__opt = null; }
+/* back button: from any tab it returns to Home; only from Home does it leave the site */
+try{ history.replaceState({tp: "home"}, ""); }catch(e){}
+const _show = window.show;
+window.show = function(t, c){ const st = history.state && history.state.tp;
+  if(t !== "home" && st !== t){ try{ if(st === "home" || !st) history.pushState({tp: t}, ""); else history.replaceState({tp: t}, ""); }catch(e){} }
+  else if(t === "home" && st && st !== "home" && !c){ history.back(); return; }
+  return _show.apply(this, arguments); };
+addEventListener("popstate", e => { const t = (e.state && e.state.tp) || "home"; _show(t, true); });
+
 /* header */
 const hdr = document.querySelector(".hdr");
 if(hdr){
@@ -41,3 +54,7 @@ function buildHome(){
 const _lh = window.loadHome;
 window.loadHome = async function(){ buildHome(); const r = _lh.apply(this, arguments); try{ if(typeof ud !== "undefined" && ud && ud.photo){ const a = document.getElementById("avt"); if(a && !a.dataset.p){ a.dataset.p = 1; a.querySelector("svg.av").outerHTML = `<img class="av" src="${ud.photo}" alt="">`; } } }catch(e){} return r; };
 })();
+/* colour the task status labels (green approved / amber pending / red rejected) */
+(function(){ const v = document.getElementById("v-tasks"); if(!v) return;
+  const paint = () => v.querySelectorAll(".tk .tag").forEach(t => { const x = t.textContent.toLowerCase(); if(x.indexOf("status:") !== 0) return; t.classList.toggle("s-ok", /approved/.test(x)); t.classList.toggle("s-pe", /pending|wait|review/.test(x)); t.classList.toggle("s-no", /reject/.test(x)); });
+  new MutationObserver(paint).observe(v, {childList: true, subtree: true}); paint(); })();

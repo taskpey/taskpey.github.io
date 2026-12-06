@@ -1,5 +1,5 @@
 /* TaskPey admin: neon purple look (matches the reference screenshot). Loaded after premium.css, admin only. */
-html[data-theme=dark]{--bg:#0a0830;--card:rgba(26,18,92,.62);--tx:#fff;--mu:#a9a6d6;--pr:#a78bfa;--pr2:#5b21b6;--g1:#8b5cf6;--g2:#3b0f8c;--soft:rgba(139,92,246,.16);--bd:rgba(139,92,246,.35);--sh:0 0 0 1px rgba(139,92,246,.25),0 10px 30px rgba(10,6,60,.5)}
+html[data-theme=dark]:root,html[data-theme=dark]{--bg:#0a0830;--card:rgba(26,18,92,.62);--tx:#fff;--mu:#a9a6d6;--pr:#a78bfa;--pr2:#5b21b6;--g1:#8b5cf6;--g2:#3b0f8c;--soft:rgba(139,92,246,.16);--bd:rgba(139,92,246,.35);--sh:0 0 0 1px rgba(139,92,246,.25),0 10px 30px rgba(10,6,60,.5)}
 html body{background:radial-gradient(900px 500px at 85% -5%,rgba(124,58,237,.45),transparent 60%),radial-gradient(700px 500px at -10% 30%,rgba(37,99,235,.28),transparent 60%),#0a0830;background-attachment:fixed;padding-bottom:104px}
 html body::before,.bg{display:none!important}
 #stats,#syn,#tabs{display:none!important}
@@ -62,3 +62,9 @@ body.in #bnav{display:flex}
 .tile b,.tile span.l{position:relative;z-index:1}
 .bell b{min-width:20px;padding:0 4px}
 .qa,.tile,.prof button,.qh button{color:#fff}.qa{font-weight:700}
+
+/* loader: purple instead of red */
+.sp::before{background:conic-gradient(from 0deg,transparent 0 25%,#c084fc,#8b5cf6,#6366f1)}
+.sp::after{background:linear-gradient(135deg,#c084fc,#5b21b6);box-shadow:0 0 22px rgba(167,139,250,.85)}
+.ldbar{background:rgba(139,92,246,.2)}.ldbar::after{background:linear-gradient(90deg,#c084fc,#8b5cf6,#6366f1)}
+#ld{background:var(--card)!important}

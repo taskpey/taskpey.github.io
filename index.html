@@ -691,6 +691,8 @@ let authFirst = true;   // the "already logged in" question is only for the FIRS
 async function boot(u){
   const first = authFirst; authFirst = false;
   if(first && u && qref && !refChecked) return showSwitch(u);
+  if(u && window.__opt === u.uid){ window.__opt = null; me = u; refreshBg(u); ensureCode(); ensureProfile(); return; }
+  window.__opt = null;
   try{
     const c = u ? readCache() : null;
     if(c && c.uid === u.uid && c.ud && c.ud.verified && c.ud.activated && !c.ud.banned){

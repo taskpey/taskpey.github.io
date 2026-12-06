@@ -80,7 +80,8 @@ window.saveAnn = async function(clear){
   try{ await db.collection("settings").doc("config").set({announce: v}, {merge: true}); CFG.announce = v; $("annt").value = v; $("annm").textContent = v ? "Published." : "Banner removed."; logA("Announcement", v || "(removed)"); }
   catch(e){ $("annm").textContent = e.message; }
 };
-const _show = window.show; window.show = function(t){ _show(t); if(R[t]) Promise.resolve(R[t]()).catch(e => console.warn(e)); };
+const _show = window.show; window.show = function(t){ _show(t); if(t === "proofs"){ try{ watchSubs(); }catch(e){} }
+  if(R[t]) Promise.resolve(R[t]()).catch(e => console.warn(e)); };
 let lastSweep = 0;
 const _l0 = window.load0; window.load0 = async function(){ await _l0(); addTabs(); if(Date.now() - lastSweep > 60000){ lastSweep = Date.now(); api("autoApprove", {all: true}).then(r => { if(r.approved) flash(r.approved + " proof(s) auto-approved"); }).catch(() => {}); } if(!$("t-dash").classList.contains("hide") && R.dash) R.dash(); };
 function addTabs(){
