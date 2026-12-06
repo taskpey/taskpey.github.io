@@ -162,3 +162,20 @@ body.in .hb,body.in #avt,body.in #bell:not(.hide){visibility:visible}
 /* no re-fade every time numbers refresh (this was the flicker) */
 #v-home>.card,#dgrid>.card,#dgrid2>.card,#hstats>div{animation:none!important}
 #bell.hide{display:grid!important;visibility:hidden}
+
+/* ===== round 6 ===== */
+html{background:#0a0830}html.pre body{visibility:hidden}
+body.in #hfab{display:none!important}
+.hb.unread::after{content:"";position:absolute;top:5px;right:5px;width:12px;height:12px;border-radius:50%;background:#ff3b5c;border:2px solid #0a0830}
+/* full announcement text (no "...") */
+.banner.lux{align-items:flex-start}.banner.lux .lxi{margin-top:2px}
+.banner.lux .pt{overflow:visible;flex:1}
+.banner.lux .pt span,.banner.lux span{display:block;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;word-break:break-word;max-height:none!important;-webkit-line-clamp:unset!important}
+.banner.lux::after{animation-duration:10s;background:linear-gradient(100deg,transparent,rgba(255,236,170,.13),transparent)}
+
+/* ===== round 7: tiles that fit + Poppins numbers ===== */
+#hstats>div{padding:14px 10px 14px 62px;min-height:92px;font-family:Poppins,Manrope,system-ui,sans-serif;font-size:12.5px;line-height:1.25;min-width:0}
+#hstats .si{left:12px;width:40px;height:40px}
+#hstats b{font-family:Poppins,Manrope,system-ui,sans-serif;font-size:clamp(15px,4.8vw,19px);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:2px}
+#dgrid .card b,.hero .bal{font-family:Poppins,Manrope,system-ui,sans-serif;font-weight:700}
+#dgrid .card .mu{font-family:Poppins,Manrope,system-ui,sans-serif;font-size:13px}

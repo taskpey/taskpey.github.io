@@ -3,7 +3,7 @@
 <head>
 <!-- BUILD no-otp 2026-11-18 -->
 <meta charset="UTF-8">
-<meta name="theme-color" content="#064e3b">
+<meta name="theme-color" content="#0a0830">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>TaskPey</title>
 <link rel="preconnect" href="https://firestore.googleapis.com">
@@ -343,10 +343,11 @@ html[data-theme=dark] .ico.ok{background:#12301c;color:#4ade80}html[data-theme=d
 .lvup{padding:10px 0}
 html[data-theme=dark] .bg1.on{background:#12301c}html[data-theme=dark] .bg1 b{color:#f6eaea}html[data-theme=dark] .banner{background:#2a1214}html[data-theme=dark] .banner b{color:#f6eaea}
 </style>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="preconnect" href="https://firestore.googleapis.com"><link rel="preconnect" href="https://identitytoolkit.googleapis.com"><link rel="dns-prefetch" href="https://securetoken.googleapis.com">
 <link rel="stylesheet" href="premium.css">
 <link rel="stylesheet" href="user-skin.css">
+<script>document.documentElement.classList.add("pre");setTimeout(function(){document.documentElement.classList.remove("pre")},2500)</script>
 </head>
 <body>
 <div class="bg"><i style="--s:96px;left:-3%;top:6%;--d:14s;--l:0s"></i><i style="--s:70px;left:84%;top:12%;--d:11s;--l:-3s"></i><i style="--s:130px;left:-6%;top:38%;--d:17s;--l:-5s"></i><i style="--s:60px;left:90%;top:44%;--d:12s;--l:-2s"></i><i style="--s:84px;left:6%;top:76%;--d:15s;--l:-7s"></i><i style="--s:110px;left:78%;top:72%;--d:16s;--l:-4s"></i><i style="--s:44px;left:46%;top:90%;--d:10s;--l:-1s"></i></div>
@@ -652,6 +653,13 @@ async function verifyOtp(){
 }
 
 /* ---------- Session ---------- */
+/* referral code from the user's name: 3-4 letters of the name + digits, always 6 characters (e.g. UMAR42) */
+async function uniqueCode(name){
+  const L = String(name || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+  if(L.length >= 3){ for(let i = 0; i < 8; i++){ let d = ""; for(let k = 0; k < 6 - L.length; k++) d += Math.floor(Math.random() * 10); const c = L + d;
+    try{ if(!(await db.collection("refCodes").doc(c).get()).exists) return c; }catch(e){ break; } } }
+  return genCode();
+}
 const genCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
 const CK = P + "tp_cache";
 function readCache(){ try{ return JSON.parse(localStorage.getItem(CK) || "null"); }catch(e){ return null; } }
@@ -726,7 +734,7 @@ async function onUser(u){
     if(!ok){ $("ld").classList.add("hide"); $("nr").value = rc; $("needref").classList.remove("hide"); helpShow(true); return; }
     const co = lsGet("tp_co");
     newBonus = cfgOk ? Math.min(1000, Math.max(0, Number(CFG.signupBonus) || 0)) : 0;   // signup bonus goes straight into the wallet
-    await ur.set({email:u.email, balance:0, signupBonus:0, verified:false, refCode:genCode(), referredBy:rc, referrerUid:rUid, refEarned:0, refCount:0, createdAt:Date.now(),
+    await ur.set({email:u.email, balance:0, signupBonus:0, verified:false, refCode:await uniqueCode(lsGet("tp_fn")), referredBy:rc, referrerUid:rUid, refEarned:0, refCount:0, createdAt:Date.now(),
       country:(COUNTRIES.some(c => c[0] === co) ? co : ""), fullName:lsGet("tp_fn") || ""});
     ["tp_ref","tp_co","tp_fn"].forEach(lsDel);
     try{ await call("signupBonus"); }catch(e){ console.warn(e); }   // server adds the signup bonus
@@ -956,7 +964,7 @@ async function ensureCode(){
   codeBusy = true;
   try{
     let code, n = 0;
-    do{ code = genCode(); n++; } while((await db.collection("refCodes").doc(code).get()).exists && n < 5);
+    code = await uniqueCode(ud.fullName);
     await db.collection("users").doc(me.uid).update({refCode: code});
     ud.refCode = code; writeCache(me.uid, ud);
     await db.collection("refCodes").doc(code).set({uid: me.uid}).catch(() => {});
@@ -1413,37 +1421,44 @@ function drawInvite(link){
   const F = (w, sz, it) => (it ? "italic " : "") + w + " " + sz + "px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif";
   const fit = (t, w, sz, wt) => { let z = sz; x.font = F(wt, z); while(x.measureText(t).width > w && z > 24){ z -= 2; x.font = F(wt, z); } return z; };
   const wrap = (t, w) => { const ws = t.split(" "), L = []; let l = ""; ws.forEach(q => { const n = l ? l + " " + q : q; if(x.measureText(n).width > w && l){ L.push(l); l = q; } else l = n; }); if(l) L.push(l); return L; };
+  const lg = (x0, y0, x1, y1, stops) => { const g = x.createLinearGradient(x0, y0, x1, y1); stops.forEach((s, k) => g.addColorStop(k / (stops.length - 1), s)); return g; };
+  const glow = (cx, cy, r, col) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, col); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2); };
   const name = ((ud.fullName || "").trim() || (me.email || "A friend").split("@")[0]).slice(0, 28);
-  // background
-  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#ff2a2a"); g.addColorStop(.5, "#a80000"); g.addColorStop(1, "#4d0000"); x.fillStyle = g; x.fillRect(0, 0, W, H);
-  x.fillStyle = "rgba(255,255,255,.07)"; x.beginPath(); x.arc(1010, 90, 330, 0, 7); x.fill(); x.beginPath(); x.arc(40, 1290, 300, 0, 7); x.fill();
-  x.fillStyle = "rgba(255,255,255,.22)"; for(let i = 0; i < 6; i++) for(let j = 0; j < 6; j++){ x.beginPath(); x.arc(60 + i * 30, 70 + j * 30, 3, 0, 7); x.fill(); }
-  // brand
-  x.fillStyle = "#fff"; rr(330, 70, 96, 96, 26); x.fill(); x.fillStyle = "#c40000"; x.textAlign = "center"; x.font = F(800, 70); x.fillText("P", 378, 142);
-  x.fillStyle = "#fff"; x.textAlign = "left"; x.font = F(800, 76, true); x.fillText("TaskPey", 448, 142);
-  // pill
-  x.textAlign = "center"; x.fillStyle = "rgba(255,255,255,.18)"; rr(390, 205, 300, 54, 27); x.fill(); x.fillStyle = "#fff"; x.font = F(700, 24); try{ x.letterSpacing = "4px"; }catch(e){} x.fillText("YOU'RE INVITED", 540, 241); try{ x.letterSpacing = "0px"; }catch(e){}
-  // card
-  x.save(); x.shadowColor = "rgba(0,0,0,.35)"; x.shadowBlur = 50; x.shadowOffsetY = 20; x.fillStyle = "#fff"; rr(70, 340, 940, 780, 52); x.fill(); x.restore();
-  // avatar
-  x.fillStyle = "#fff"; x.beginPath(); x.arc(540, 340, 88, 0, 7); x.fill();
-  const ag = x.createLinearGradient(460, 260, 620, 420); ag.addColorStop(0, "#ff2a2a"); ag.addColorStop(1, "#a80000"); x.fillStyle = ag; x.beginPath(); x.arc(540, 340, 74, 0, 7); x.fill();
-  x.fillStyle = "#fff"; x.font = F(800, 82); x.fillText(name[0].toUpperCase(), 540, 369);
-  // inviter
-  x.fillStyle = "#1a1a22"; const sz = fit(name, 800, 66, 800); x.font = F(800, sz); x.fillText(name, 540, 500);
-  x.fillStyle = "#6b5b5b"; x.font = F(500, 34); x.fillText("has invited you to join TaskPey", 540, 552);
-  x.fillStyle = "#c40000"; x.font = F(800, 60); x.fillText("You are most welcome!", 540, 640);
-  x.fillStyle = "#4a4a55"; x.font = F(400, 31); wrap("Complete simple tasks, earn rewards and withdraw to JazzCash or Easypaisa.", 740).forEach((l, i) => x.fillText(l, 540, 700 + i * 44));
+  // night-purple background with soft glows and stars
+  x.fillStyle = lg(0, 0, W, H, ["#0a0830", "#25106b", "#0d0b3d"]); x.fillRect(0, 0, W, H);
+  glow(930, 120, 520, "rgba(168,85,247,.55)"); glow(80, 1180, 520, "rgba(59,130,246,.42)"); glow(560, 700, 620, "rgba(236,72,153,.16)");
+  x.fillStyle = "rgba(255,255,255,.55)"; for(let k = 0; k < 70; k++){ const px = (k * 197 + 53) % W, py = (k * 313 + 29) % H, r = (k % 3) + 1; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); }
+  // brand: bolt logo + name
+  x.save(); x.translate(300, 60); x.scale(2.1, 2.1); x.fillStyle = lg(0, 0, 48, 48, ["#e9a8ff", "#7c3aed"]); x.beginPath(); x.moveTo(6, 6); x.lineTo(44, 6); x.lineTo(39, 16); x.lineTo(29, 16); x.lineTo(22, 42); x.lineTo(11, 40); x.lineTo(18, 16); x.lineTo(4, 16); x.closePath(); x.fill(); x.fillStyle = "rgba(255,255,255,.92)"; x.beginPath(); x.moveTo(30, 20); x.lineTo(21, 34); x.lineTo(28, 34); x.lineTo(26, 44); x.lineTo(37, 28); x.lineTo(30, 28); x.closePath(); x.fill(); x.restore();
+  x.textAlign = "left"; x.font = F(800, 84, true); x.fillStyle = "#fff"; x.fillText("Task", 420, 140); const tw = x.measureText("Task").width; x.fillStyle = lg(420 + tw, 80, 420 + tw + 160, 150, ["#c4a1ff", "#a855f7"]); x.fillText("Pey", 420 + tw, 140);
+  x.textAlign = "center"; x.fillStyle = "#d9d3ff"; x.font = F(600, 28); try{ x.letterSpacing = "3px"; }catch(e){} x.fillText("EARN  \u2022  INVITE  \u2022  GROW", 540, 196); try{ x.letterSpacing = "0px"; }catch(e){}
+  // gold pill
+  x.fillStyle = lg(380, 225, 700, 285, ["#fde68a", "#f59e0b"]); rr(370, 225, 340, 58, 29); x.fill(); x.fillStyle = "#2b1a00"; x.font = F(800, 25); try{ x.letterSpacing = "5px"; }catch(e){} x.fillText("YOU'RE INVITED", 540, 263); try{ x.letterSpacing = "0px"; }catch(e){}
+  // glass card with gold-to-purple edge
+  x.save(); x.shadowColor = "rgba(139,92,246,.75)"; x.shadowBlur = 60; x.fillStyle = "rgba(24,16,92,.88)"; rr(70, 360, 940, 770, 56); x.fill(); x.restore();
+  x.lineWidth = 4; x.strokeStyle = lg(70, 360, 1010, 1130, ["#fde68a", "#a855f7", "#38bdf8"]); rr(70, 360, 940, 770, 56); x.stroke();
+  // avatar ring
+  x.fillStyle = "#0a0830"; x.beginPath(); x.arc(540, 360, 96, 0, 7); x.fill();
+  x.strokeStyle = lg(440, 270, 640, 450, ["#fde68a", "#a855f7"]); x.lineWidth = 8; x.beginPath(); x.arc(540, 360, 90, 0, 7); x.stroke();
+  x.fillStyle = lg(470, 290, 610, 430, ["#8b5cf6", "#4f46e5"]); x.beginPath(); x.arc(540, 360, 78, 0, 7); x.fill();
+  x.fillStyle = "#fff"; x.font = F(800, 86); x.fillText(name[0].toUpperCase(), 540, 391);
+  // inviter text
+  x.fillStyle = "#fff"; const sz = fit(name, 800, 68, 800); x.font = F(800, sz); x.fillText(name, 540, 520);
+  x.fillStyle = "#c9c6ee"; x.font = F(500, 34); x.fillText("has invited you to join TaskPey", 540, 572);
+  x.fillStyle = lg(300, 600, 780, 680, ["#fde68a", "#f59e0b", "#fde68a"]); x.font = F(800, 64); x.fillText("You are most welcome!", 540, 660);
+  x.fillStyle = "#e0dcff"; x.font = F(400, 31); wrap("Complete simple tasks, earn rewards and withdraw to JazzCash or Easypaisa.", 760).forEach((l, k) => x.fillText(l, 540, 722 + k * 44));
   // bonus chip
   const sb = Number(CFG.signupBonus) || 0;
-  if(sb > 0){ const t = "Welcome bonus " + usd(sb) + " on signup"; x.font = F(700, 30); const w = x.measureText(t).width + 60; x.fillStyle = "#e7f6ec"; rr(540 - w / 2, 800, w, 60, 30); x.fill(); x.fillStyle = "#15803d"; x.fillText(t, 540, 840); }
-  // code box
-  x.strokeStyle = "#d90a0a"; x.lineWidth = 3; x.setLineDash([14, 10]); rr(190, 900, 700, 180, 28); x.stroke(); x.setLineDash([]);
-  x.fillStyle = "#6b5b5b"; x.font = F(700, 24); try{ x.letterSpacing = "4px"; }catch(e){} x.fillText("YOUR INVITE CODE", 540, 950); try{ x.letterSpacing = "10px"; }catch(e){}
-  x.fillStyle = "#b30000"; x.font = F(800, 96); x.fillText(ud.refCode || "", 545, 1043); try{ x.letterSpacing = "0px"; }catch(e){}
-  // footer
-  x.fillStyle = "#fff"; rr(290, 1170, 500, 84, 42); x.fill(); x.fillStyle = "#b30000"; x.font = F(800, 36); x.fillText("Join now with this code", 540, 1224);
-  x.fillStyle = "rgba(255,255,255,.92)"; x.font = F(500, 30); x.fillText(link.replace(/^https?:\/\//, ""), 540, 1306);
+  if(sb > 0){ const t = "Welcome bonus " + usd(sb) + " on signup"; x.font = F(800, 30); const w = x.measureText(t).width + 70; x.fillStyle = "rgba(34,197,94,.22)"; rr(540 - w / 2, 820, w, 62, 31); x.fill(); x.strokeStyle = "#4ade80"; x.lineWidth = 2.5; rr(540 - w / 2, 820, w, 62, 31); x.stroke(); x.fillStyle = "#86efac"; x.fillText(t, 540, 861); }
+  // invite code box
+  x.save(); x.shadowColor = "rgba(251,191,36,.55)"; x.shadowBlur = 30; x.fillStyle = "rgba(251,191,36,.08)"; rr(190, 915, 700, 180, 30); x.fill(); x.restore();
+  x.strokeStyle = "#fbbf24"; x.lineWidth = 4; x.setLineDash([16, 11]); rr(190, 915, 700, 180, 30); x.stroke(); x.setLineDash([]);
+  x.fillStyle = "#d9d3ff"; x.font = F(700, 25); try{ x.letterSpacing = "5px"; }catch(e){} x.fillText("YOUR INVITE CODE", 540, 966); try{ x.letterSpacing = "12px"; }catch(e){}
+  x.save(); x.shadowColor = "rgba(251,191,36,.9)"; x.shadowBlur = 22; x.fillStyle = "#fde68a"; x.font = F(800, 100); x.fillText(ud.refCode || "", 546, 1060); x.restore(); try{ x.letterSpacing = "0px"; }catch(e){}
+  // call to action + link
+  x.save(); x.shadowColor = "rgba(251,191,36,.6)"; x.shadowBlur = 26; x.fillStyle = lg(250, 1170, 830, 1260, ["#fde047", "#f59e0b"]); rr(250, 1172, 580, 90, 45); x.fill(); x.restore();
+  x.fillStyle = "#2b1a00"; x.font = F(800, 38); x.fillText("Join now with this code \u2192", 540, 1230);
+  x.fillStyle = "rgba(255,255,255,.9)"; x.font = F(600, 30); x.fillText(link.replace(/^https?:\/\//, ""), 540, 1312);
   return {c, name};
 }
 async function shareCard(link){

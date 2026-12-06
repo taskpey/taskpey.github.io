@@ -7,19 +7,6 @@ const LOGO = '<svg viewBox="0 0 48 48"><defs><linearGradient id="ulg" x1="0" y1=
 const WALLET = '<svg class="wal" viewBox="0 0 96 96"><defs><linearGradient id="wg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset="1" stop-color="#5b21b6"/></linearGradient></defs><circle cx="44" cy="30" r="14" fill="#fbbf24"/><circle cx="58" cy="26" r="12" fill="#f59e0b"/><rect x="8" y="34" width="66" height="46" rx="12" fill="url(#wg)"/><rect x="50" y="48" width="30" height="20" rx="8" fill="#7c3aed" stroke="#c4b5fd" stroke-width="2"/><circle cx="64" cy="58" r="4" fill="#fbbf24"/><circle cx="76" cy="84" r="8" fill="#fbbf24"/></svg>';
 const GIFT = '<svg viewBox="0 0 96 96"><rect x="12" y="38" width="72" height="48" rx="6" fill="#f59e0b"/><rect x="8" y="28" width="80" height="16" rx="5" fill="#fbbf24"/><rect x="43" y="28" width="10" height="58" fill="#ef4444"/><path d="M48 28C34 28 28 12 38 12s10 10 10 16zM48 28c0-6 0-16 10-16s-4 16-10 16z" fill="#fde047"/></svg>';
 
-/* open instantly from the saved copy of the account, then let sign-in confirm it in the background */
-try{ const c = readCache(); if(!me && c && c.ud && c.ud.verified && c.ud.activated && !c.ud.banned && !(typeof qref !== "undefined" && qref)){
-  window.__opt = c.uid; me = {uid: c.uid, email: c.ud.email || ""}; ud = c.ud; if(c.cfg) CFG = {...DEF, ...c.cfg};
-  $("auth").classList.add("hide"); $("ld").classList.add("hide"); $("lo").classList.remove("hide"); mountApp(); show("home", true); } }catch(e){ window.__opt = null; }
-/* back button: from any tab it returns to Home; only from Home does it leave the site */
-try{ history.replaceState({tp: "home"}, ""); }catch(e){}
-const _show = window.show;
-window.show = function(t, c){ const st = history.state && history.state.tp;
-  if(t !== "home" && st !== t){ try{ if(st === "home" || !st) history.pushState({tp: t}, ""); else history.replaceState({tp: t}, ""); }catch(e){} }
-  else if(t === "home" && st && st !== "home" && !c){ history.back(); return; }
-  return _show.apply(this, arguments); };
-addEventListener("popstate", e => { const t = (e.state && e.state.tp) || "home"; _show(t, true); });
-
 /* header */
 const hdr = document.querySelector(".hdr");
 if(hdr){
@@ -33,9 +20,10 @@ if(app){ new MutationObserver(sync).observe(app, {attributes: true, attributeFil
 /* menu sheet */
 const sh = document.createElement("div"); sh.id = "skinSheet"; sh.innerHTML = '<div class="box" id="skinBox"></div>'; document.body.appendChild(sh);
 sh.addEventListener("click", e => { if(e.target === sh) sh.classList.remove("on"); });
-window.__go = t => { sh.classList.remove("on"); if(t === "support"){ try{ toggleChat(); }catch(e){} return; } if(t === "out"){ if(confirm("Log out?")) auth.signOut(); } else show(t); };
+window.__go = t => { sh.classList.remove("on"); if(t === "support"){ try{ const cf = document.getElementById("cfab"); if(cf && !cf.classList.contains("hide")) toggleChat(); else toggleHelp(); }catch(e){} return; } if(t === "out"){ if(confirm("Log out?")) auth.signOut(); } else show(t); };
 const hb = document.getElementById("hbtn");
-if(hb) hb.onclick = () => { document.getElementById("skinBox").innerHTML = "<h3>Menu</h3>" + [["home","Home"],["tasks","Tasks"],["refer","Refer & Earn"],["rewards","Daily Rewards"],["profile","Profile"]].concat(((document.getElementById("cfab") || {classList: {contains: () => true}}).classList.contains("hide")) ? [] : [["support","Support" + ((document.getElementById("cbd") || {}).textContent ? " (" + document.getElementById("cbd").textContent + " new)" : "")]]).concat([["out","Logout"]]).map(x => `<button class="srow" onclick="__go('${x[0]}')"><span>${x[1]}</span>${svg("arr", ' width="16" height="16" style="stroke:#fff;fill:none;stroke-width:2.5"')}</button>`).join(""); sh.classList.add("on"); };
+if(hb) hb.onclick = () => { const n = (document.getElementById("cbd") || {}).textContent || ""; document.getElementById("skinBox").innerHTML = "<h3>Menu</h3>" + [["home","Home"],["tasks","Tasks"],["refer","Refer & Earn"],["rewards","Daily Rewards"],["profile","Profile"],["support","Support" + (n.trim() ? " (" + n.trim() + " new)" : "")],["out","Logout"]].map(x => `<button class="srow" onclick="__go('${x[0]}')"><span>${x[1]}</span>${svg("arr", ' width="16" height="16" style="stroke:#fff;fill:none;stroke-width:2.5"')}</button>`).join(""); sh.classList.add("on"); };
+setInterval(() => { const b = document.getElementById("cbd"), h = document.getElementById("hbtn"); if(h) h.classList.toggle("unread", !!(b && b.textContent.trim())); }, 3000);
 
 /* home: wallet picture, hide-balance eye, Withdraw button, Daily Rewards banner */
 let built = false;
@@ -53,6 +41,21 @@ function buildHome(){
 }
 const _lh = window.loadHome;
 window.loadHome = async function(){ buildHome(); const r = _lh.apply(this, arguments); try{ if(typeof ud !== "undefined" && ud && ud.photo){ const a = document.getElementById("avt"); if(a && !a.dataset.p){ a.dataset.p = 1; a.querySelector("svg.av").outerHTML = `<img class="av" src="${ud.photo}" alt="">`; } } }catch(e){} return r; };
+buildHome();
+/* open instantly from the saved copy of the account, then let sign-in confirm it in the background */
+try{ const c = readCache(); if(!me && c && c.ud && c.ud.verified && c.ud.activated && !c.ud.banned && !(typeof qref !== "undefined" && qref)){
+  window.__opt = c.uid; me = {uid: c.uid, email: c.ud.email || ""}; ud = c.ud; if(c.cfg) CFG = {...DEF, ...c.cfg};
+  $("auth").classList.add("hide"); $("ld").classList.add("hide"); $("lo").classList.remove("hide"); mountApp(); show("home", true); } }catch(e){ window.__opt = null; }
+/* back button: from any tab it returns to Home; only from Home does it leave the site */
+try{ history.replaceState({tp: "home"}, ""); }catch(e){}
+const _show = window.show;
+window.show = function(t, c){ const st = history.state && history.state.tp;
+  if(t !== "home" && st !== t){ try{ if(st === "home" || !st) history.pushState({tp: t}, ""); else history.replaceState({tp: t}, ""); }catch(e){} }
+  else if(t === "home" && st && st !== "home" && !c){ history.back(); return; }
+  return _show.apply(this, arguments); };
+addEventListener("popstate", e => { const t = (e.state && e.state.tp) || "home"; _show(t, true); });
+
+document.documentElement.classList.remove("pre");
 })();
 /* colour the task status labels (green approved / amber pending / red rejected) */
 (function(){ const v = document.getElementById("v-tasks"); if(!v) return;

@@ -24,7 +24,7 @@ hdr.innerHTML = `<button class="hb" id="hbtn" aria-label="Menu">${svg("menu")}</
 
 /* home */
 const hs = document.createElement("div"); hs.id = "homeSkin"; $("stats").before(hs);
-function tile(a, b, gl, ic, num, label, to, sm){ return `<button class="tile" style="--a:${a};--b:${b};--gl:${gl}" onclick="go('${to}')"><span class="ti">${svg(ic)}</span><div><b class="${sm ? "sm" : ""}">${num}</b><span class="l">${label}</span></div><span class="ar">${svg("arr")}</span><svg class="wv" viewBox="0 0 100 40"><path d="M0 38L25 24l18 8 22-20 15 8 20-14" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg></button>`; }
+function tile(a, b, gl, ic, num, label, to, sm){ return `<button class="tile" style="--a:${a};--b:${b};--gl:${gl}" onclick="go('${to}')"><span class="ti">${svg(ic)}</span><div><b class="${sm ? "sm" : ""} ${String(num).length > 8 ? "xs" : ""}">${num}</b><span class="l">${label}</span></div><span class="ar">${svg("arr")}</span><svg class="wv" viewBox="0 0 100 40"><path d="M0 38L25 24l18 8 22-20 15 8 20-14" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg></button>`; }
 function renderHome(){
   let S = null; const t0 = new Date().setHours(0, 0, 0, 0), email = (auth.currentUser || {}).email || "";
   const paid = ALLWD.filter(w => w.status === "paid").reduce((t, w) => t + (Number(w.net != null ? w.net : w.amount) || 0), 0);
@@ -39,6 +39,8 @@ function renderHome(){
   ${tile("#10b981", "#065f46", "rgba(16,185,129,.4)", "wallet", "Rs " + S.paid, "Total Payouts", "wd", 1)}${tile("#ec4899", "#9d174d", "rgba(236,72,153,.45)", "chart", "Rs " + S.today, "Today Earnings", "dash", 1)}</div>
   <div class="qa-box"><div class="qh">${svg("tool")}<div><b>Quick Access</b><small>Manage your platform easily</small></div><button onclick="__all()">View All ${svg("arr", ' style="width:12px;height:12px;stroke:#fff;fill:none;stroke-width:3;vertical-align:-1px"')}</button></div>
   <div class="qg">${sections.map(s => `<button class="qa" style="--c:${s[3]}" onclick="go('${s[0]}')">${svg(s[2])}${s[1]}${badge[s[0]] ? `<em>${badge[s[0]]}</em>` : ""}</button>`).join("")}</div></div>
+  <div class="qa-box"><div class="qh">${svg("tool")}<div><b>Admin Actions</b><small>Handy tools in one tap</small></div></div>
+  <div class="actg">${[["a1","check","Approve all proofs","__approveAll()"],["a2","users","Export users","__csv('users')"],["a3","card","Export withdrawals","__csv('wd')"],["a4","chart","Refresh data","load()"],["a5","home","Open user app","__openApp()"],["a6","ann","Announce","go('ann')"]].map(a => `<button class="act ${a[0]}" onclick="${a[3]}">${svg(a[1])}<span>${a[2]}</span></button>`).join("")}</div></div>
   <div class="prem">${svg("crown")}<div><b>TaskPey Premium Panel</b><small>Manage · Monitor · Grow</small></div><button onclick="go('set')">Settings</button></div>`;
   bell();
 }
@@ -61,6 +63,21 @@ $("hbtn").onclick = window.__all;
 $("bell").onclick = () => { const pf = N("nb-proofs"), pp = ALLPAY.filter(p => p.status === "pending").length, pw = ALLWD.filter(w => w.status === "pending").length;
   const r = [["proofs", "Task proofs waiting", pf], ["pay", "Membership payments waiting", pp], ["wd", "Withdrawals waiting", pw]].filter(x => x[2]);
   open("Notifications", r.length ? r.map(x => `<button class="srow" onclick="__nav2('${x[0]}')"><span>${x[1]}</span><em>${x[2]}</em></button>`).join("") : '<div class="mu">Nothing waiting. All caught up.</div>'); };
+
+/* admin actions */
+const API = "https://taskpey-github-io.netlify.app/api/";
+const apiCall = async (n, d) => { const t = await auth.currentUser.getIdToken(); const r = await fetch(API + n, {method: "POST", headers: {"Content-Type": "application/json", Authorization: "Bearer " + t}, body: JSON.stringify(d || {})}); const j = await r.json().catch(() => ({})); if(!r.ok) throw new Error(j.error || "Request failed"); return j; };
+window.__approveAll = async () => { if(!confirm("Approve ALL pending task proofs now? Every reward is added to the users' balances immediately.")) return; say("Approving\u2026");
+  try{ const r = await apiCall("autoApprove", {all: true, force: true}); say(r.approved + " proof(s) approved"); try{ if(typeof subsUnsub !== "undefined" && subsUnsub){ subsUnsub(); subsUnsub = null; watchSubs(); } }catch(e){} setTimeout(() => load(), 1500); }catch(e){ say(e.message); } };
+const csvEsc = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+const dlCsv = (name, rows) => { const b = new Blob(["\ufeff" + rows.map(r => r.map(csvEsc).join(",")).join("\n")], {type: "text/csv"}); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+const iso = t => t ? new Date(t).toISOString().slice(0, 16).replace("T", " ") : "";
+window.__csv = k => { if(k === "users"){ dlCsv("taskpey-users.csv", [["Email","Name","Country","Balance","Total earned","Active","Banned","Referral code","Referred by","Joined"]].concat(USERS.map(u => [u.email, u.fullName, u.country, u.balance, u.totalEarned, u.activated ? "yes" : "no", u.banned ? "yes" : "no", u.refCode, u.referredBy, iso(u.createdAt)]))); say(USERS.length + " users exported"); }
+  else { dlCsv("taskpey-withdrawals.csv", [["Email","Amount","Fee","Net","Method","Account number","Holder","Status","Date"]].concat(ALLWD.map(w => [w.email, w.amount, w.fee, w.net, w.method, w.number, w.holder, w.status, iso(w.at)]))); say(ALLWD.length + " withdrawals exported"); } };
+window.__openApp = () => window.open(location.href.replace(/admin\.html.*$/, ""), "_blank");
+/* security: sign the admin out after 30 minutes without any touch */
+(() => { let t; const reset = () => { clearTimeout(t); t = setTimeout(() => { if(auth.currentUser) auth.signOut(); }, 30 * 60000); };
+  ["click", "touchstart", "keydown", "scroll"].forEach(e => addEventListener(e, reset, {passive: true})); reset(); })();
 
 /* bottom nav */
 const nav = document.createElement("div"); nav.id = "bnav";
