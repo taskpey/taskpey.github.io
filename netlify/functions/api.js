@@ -11,6 +11,48 @@ class E extends Error { constructor(code, msg){ super(msg); this.code = code; } 
 const live = async (tx, uid) => { const u = (await tx.get(db.doc("users/" + uid))).data();
   if (!u) throw new E(404, "Account not found."); if (u.banned || !u.activated) throw new E(403, "Account is not active."); return u; };
 
+
+const r6 = n => Math.round(n * 1e6) / 1e6;
+const weekKey = ts => { const d = new Date(ts || Date.now()), k = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - k); return d.toISOString().slice(0, 10); };
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "umardrazofficial01@gmail.com";
+const isAdminTok = dec => dec && (dec.admin === true || dec.email === ADMIN_EMAIL);
+
+async function payReferral(uid){
+  const c = await cfg(), bonus = Number(c.refBonus) || 0; if(!bonus) return;
+  const u0 = (await db.doc("users/" + uid).get()).data(); if(!u0 || !u0.referredBy || u0.refPaid) return;
+  const q = await db.collection("users").where("refCode", "==", u0.referredBy).limit(1).get(); if(q.empty || q.docs[0].id === uid) return;
+  const rq = q.docs[0].ref, uref = db.doc("users/" + uid), rpref = db.doc("profiles/" + rq.id);
+  await db.runTransaction(async tx => { const [u, r, rp] = await Promise.all([tx.get(uref), tx.get(rq), tx.get(rpref)]); if(u.data().refPaid) return; const rd = r.data();
+    tx.update(uref, { refPaid: true });
+    tx.update(rq, { balance: r6((rd.balance || 0) + bonus), refEarned: (rd.refEarned || 0) + bonus, refCount: (rd.refCount || 0) + 1, totalEarned: FV.increment(bonus) });
+    if(rp.exists) tx.update(rpref, { earned: FV.increment(bonus), team: FV.increment(1) }); });
+}
+// Approves one pending proof. The reward is taken from the TASK, never from the user-written proof.
+async function approveSub(id){
+  let info = null;
+  await db.runTransaction(async tx => {
+    const ref = db.doc("submissions/" + id), x = (await tx.get(ref)).data(); if(!x || x.status !== "pending") return;
+    const uref = db.doc("users/" + x.uid), pref = db.doc("profiles/" + x.uid), tref = db.doc("tasks/" + x.taskId);
+    const [u, pr, t] = await Promise.all([tx.get(uref), tx.get(pref), tx.get(tref)]);
+    if(!u.exists || u.data().banned || !t.exists) return;
+    const reward = Number(t.data().reward) || 0; if(!(reward > 0)) return;
+    tx.update(uref, { balance: r6((u.data().balance || 0) + reward), totalEarned: FV.increment(reward) });
+    if(pr.exists){ const wk = weekKey(), pd = pr.data() || {}; tx.update(pref, { earned: FV.increment(reward), wk, wt: pd.wk === wk ? (Number(pd.wt) || 0) + 1 : 1 }); }
+    tx.update(ref, { status: "approved", reviewedAt: Date.now(), auto: true, reward });
+    info = { uid: x.uid };
+  });
+  if(info) await payReferral(info.uid).catch(() => {});
+  return !!info;
+}
+async function sweepDue(mins, onlyUid){
+  let q = db.collection("submissions").where("status", "==", "pending"); if(onlyUid) q = q.where("uid", "==", onlyUid);
+  const snap = await q.limit(200).get(), cut = Date.now() - mins * 60000; let n = 0;
+  for(const d of snap.docs){ if((d.data().at || 0) <= cut && await approveSub(d.id).catch(() => false)) n++; }
+  return n;
+}
+const autoMins = async () => { const c = await cfg(); return c.autoApproveMin === undefined ? 15 : Number(c.autoApproveMin) || 0; };
+exports.sweepAll = async () => { const m = await autoMins(); return m > 0 ? sweepDue(m, null) : 0; };
+
 const H = {
  async signupBonus(uid){
   const c = await cfg(), amt = Math.min(1000, Math.max(0, Number(c.signupBonus) || 0));
@@ -51,6 +93,19 @@ const H = {
     tx.update(db.doc("users/" + uid), { balance, totalEarned: FV.increment(amt) });
     tx.set(bref, { uid, amount: amt, title: "Mission: " + mid, at: Date.now(), day: today }); return { amt, balance }; });
  },
+ async autoApprove(uid, d, email, dec){
+  const m = await autoMins(); if(!(m > 0)) return { approved: 0 };
+  return { approved: await sweepDue(m, isAdminTok(dec) && d.all ? null : uid) };
+ },
+ async adminSetPassword(uid, d, email, dec){
+  if(!isAdminTok(dec)) throw new E(403, "Admins only.");
+  const target = String(d.uid || ""), pw = String(d.password || "");
+  if(!target || pw.length < 8 || pw.length > 64) throw new E(400, "Password must be 8 to 64 characters.");
+  await admin.auth().updateUser(target, { password: pw });
+  await admin.auth().revokeRefreshTokens(target);
+  await db.collection("adminLogs").add({ by: email || "", action: "User password changed", detail: target, at: Date.now() });
+  return { ok: true };
+ },
  async requestWithdrawal(uid, d, email){
   const c = await cfg(), amount = Math.floor(Number(d.amount)), number = String(d.number || "").trim().slice(0, 30), holder = String(d.holder || "").trim().slice(0, 40);
   const method = ["JazzCash", "Easypaisa"].includes(d.method) ? d.method : null;
@@ -79,6 +134,6 @@ exports.handler = async event => {
     const tok = (event.headers.authorization || event.headers.Authorization || "").replace(/^Bearer /, "");
     if (!tok) return out(401, { error: "Please log in." });
     let dec; try{ dec = await admin.auth().verifyIdToken(tok); }catch(e){ return out(401, { error: "Session expired. Log in again." }); }
-    return out(200, await fn(dec.uid, JSON.parse(event.body || "{}"), dec.email));
+    return out(200, await fn(dec.uid, JSON.parse(event.body || "{}"), dec.email, dec));
   }catch(e){ return out(e instanceof E ? e.code : 500, { error: e instanceof E ? e.message : "Server error. Try again." }); }
 };
