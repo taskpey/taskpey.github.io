@@ -27,31 +27,44 @@ async function payReferral(uid){
     tx.update(rq, { balance: r6((rd.balance || 0) + bonus), refEarned: (rd.refEarned || 0) + bonus, refCount: (rd.refCount || 0) + 1, totalEarned: FV.increment(bonus) });
     if(rp.exists) tx.update(rpref, { earned: FV.increment(bonus), team: FV.increment(1) }); });
 }
-// Approves one pending proof. The reward is taken from the TASK, never from the user-written proof.
+// Approves one pending proof. Reward comes from the TASK. Suspicious proofs are held for the admin instead of paid.
 async function approveSub(id){
-  let info = null;
+  const snap = await db.doc("submissions/" + id).get(), x = snap.data(); if(!x || x.status !== "pending" || x.flagged) return false;
+  const c = await cfg(), capRaw = Number(c.autoApproveDailyMax), dailyCap = c.autoApproveDailyMax === undefined || isNaN(capRaw) ? 20 : capRaw;
+  let reason = "", h = "";
+  if(!x.shot) reason = "No screenshot attached";
+  else { h = crypto.createHash("sha1").update(String(x.shot)).digest("hex"); const hs = await db.doc("shotHashes/" + h).get(); if(hs.exists && hs.data().sid !== id) reason = "Same screenshot was used before"; }
+  if(reason){ await snap.ref.update({ flagged: true, flagReason: reason }); return false; }
+  let info = null, capHit = false; const today = dkey();
   await db.runTransaction(async tx => {
-    const ref = db.doc("submissions/" + id), x = (await tx.get(ref)).data(); if(!x || x.status !== "pending") return;
-    const uref = db.doc("users/" + x.uid), pref = db.doc("profiles/" + x.uid), tref = db.doc("tasks/" + x.taskId);
+    const ref = db.doc("submissions/" + id), y = (await tx.get(ref)).data(); if(!y || y.status !== "pending") return;
+    const uref = db.doc("users/" + y.uid), pref = db.doc("profiles/" + y.uid), tref = db.doc("tasks/" + y.taskId);
     const [u, pr, t] = await Promise.all([tx.get(uref), tx.get(pref), tx.get(tref)]);
     if(!u.exists || u.data().banned || !t.exists) return;
     const reward = Number(t.data().reward) || 0; if(!(reward > 0)) return;
-    tx.update(uref, { balance: r6((u.data().balance || 0) + reward), totalEarned: FV.increment(reward) });
+    const ud0 = u.data(), cnt = ud0.autoDay === today ? (Number(ud0.autoCount) || 0) : 0;
+    if(dailyCap > 0 && cnt >= dailyCap){ capHit = true; return; }
+    tx.update(uref, { balance: r6((ud0.balance || 0) + reward), totalEarned: FV.increment(reward), autoDay: today, autoCount: cnt + 1 });
     if(pr.exists){ const wk = weekKey(), pd = pr.data() || {}; tx.update(pref, { earned: FV.increment(reward), wk, wt: pd.wk === wk ? (Number(pd.wt) || 0) + 1 : 1 }); }
     tx.update(ref, { status: "approved", reviewedAt: Date.now(), auto: true, reward });
-    info = { uid: x.uid };
+    info = { uid: y.uid };
   });
-  if(info) await payReferral(info.uid).catch(() => {});
+  if(capHit){ await snap.ref.update({ flagged: true, flagReason: "Daily auto-approve limit reached" }); return false; }
+  if(info){ if(h) await db.doc("shotHashes/" + h).set({ sid: id, uid: info.uid, at: Date.now() }).catch(() => {}); await payReferral(info.uid).catch(() => {}); }
   return !!info;
 }
 async function sweepDue(mins, onlyUid){
   let q = db.collection("submissions").where("status", "==", "pending"); if(onlyUid) q = q.where("uid", "==", onlyUid);
-  const snap = await q.limit(200).get(), cut = Date.now() - mins * 60000; let n = 0;
+  const snap = await q.limit(300).get(), cut = Date.now() - mins * 60000; let n = 0;
   for(const d of snap.docs){ if((d.data().at || 0) <= cut && await approveSub(d.id).catch(() => false)) n++; }
   return n;
 }
 const autoMins = async () => { const c = await cfg(); return c.autoApproveMin === undefined ? 15 : Number(c.autoApproveMin) || 0; };
 exports.sweepAll = async () => { const m = await autoMins(); return m > 0 ? sweepDue(m, null) : 0; };
+
+// Level perks: higher level = lower withdrawal tax (percentage points off). Thresholds are in USD earned, same as the app.
+const LV_AT = [0, 5, 20, 50], LV_OFF = [0, 1, 2, 3];
+const taxOff = (u, c) => { const rate = Number(c.usdRate) > 0 ? Number(c.usdRate) : 280; const e = (u.totalEarned != null ? Number(u.totalEarned) : (Number(u.balance) || 0) + (Number(u.totalWithdrawn) || 0)) / rate; let i = 0; LV_AT.forEach((t, j) => { if(e >= t) i = j; }); return LV_OFF[i]; };
 
 const H = {
  async signupBonus(uid){
@@ -99,6 +112,34 @@ const H = {
   const m = await autoMins(); if(!(m > 0)) return { approved: 0 };
   return { approved: await sweepDue(m, adm && d.all ? null : uid) };
  },
+ async weeklyPrizes(uid, d, email, dec){
+  if(!isAdminTok(dec)) throw new E(403, "Admins only.");
+  const c = await cfg(), rate = Number(c.usdRate) > 0 ? Number(c.usdRate) : 280, wk = weekKey();
+  const usd = [d.p1, d.p2, d.p3].map(v => Math.min(1000, Math.max(0, Number(v) || 0))); if(!usd.some(v => v > 0)) throw new E(400, "Enter at least one prize amount.");
+  try{ await db.doc("prizes/" + wk).create({ at: Date.now(), by: email || "", usd }); }catch(e){ throw new E(409, "This week's prizes were already paid."); }
+  const snap = await db.collection("profiles").where("wk", "==", wk).limit(500).get();
+  const top = snap.docs.map(x => ({ id: x.id, ...x.data() })).filter(x => (Number(x.wt) || 0) > 0).sort((a, b) => (b.wt || 0) - (a.wt || 0)).slice(0, 3);
+  const out = [];
+  for(let i = 0; i < top.length; i++){ const pk = Math.round(usd[i] * rate); if(!(pk > 0)) continue; const w = top[i];
+    await db.runTransaction(async tx => { const ref = db.doc("users/" + w.id), u = await tx.get(ref); if(!u.exists) return;
+      tx.update(ref, { balance: r6((u.data().balance || 0) + pk), totalEarned: FV.increment(pk) });
+      tx.set(db.doc(`bonuses/${w.id}_prize_${wk}`), { uid: w.id, amount: pk, title: "Weekly winner #" + (i + 1), at: Date.now(), day: wk }); });
+    out.push({ place: i + 1, name: w.name || w.id, tasks: w.wt, rs: pk }); }
+  await db.collection("adminLogs").add({ by: email || "", action: "Weekly prizes paid", detail: out.map(o => "#" + o.place + " " + o.name + " Rs" + o.rs).join(", "), at: Date.now() });
+  return { winners: out };
+ },
+ async pushAll(uid, d, email, dec){
+  if(!isAdminTok(dec)) throw new E(403, "Admins only.");
+  const title = String(d.title || "TaskPey").slice(0, 60), body = String(d.body || "").slice(0, 180); if(!body) throw new E(400, "Write a message.");
+  const snap = await db.collection("pushTokens").limit(5000).get(), tokens = snap.docs.map(x => x.id); let sent = 0, failed = 0;
+  for(let i = 0; i < tokens.length; i += 500){ const part = tokens.slice(i, i + 500);
+    const r = await admin.messaging().sendEachForMulticast({ tokens: part, notification: { title, body }, webpush: { fcmOptions: { link: "/" } } });
+    sent += r.successCount; failed += r.failureCount;
+    const dead = []; r.responses.forEach((x, k) => { if(!x.success && /not-registered|invalid-registration/.test((x.error && x.error.code) || "")) dead.push(part[k]); });
+    await Promise.all(dead.map(t => db.doc("pushTokens/" + t).delete().catch(() => {}))); }
+  await db.collection("adminLogs").add({ by: email || "", action: "Push notification", detail: title + ": " + body + " (" + sent + " sent)", at: Date.now() });
+  return { sent, failed, devices: tokens.length };
+ },
  async bootstrapAdmin(uid, d, email, dec){
   if(!dec || dec.email !== ADMIN_EMAIL) throw new E(403, "Admins only.");
   if(dec.admin === true) return { ok: true, already: true };
@@ -123,8 +164,10 @@ const H = {
   const pend = await db.collection("withdrawals").where("uid", "==", uid).where("status", "==", "pending").get();
   let locked = 0; pend.forEach(x => locked += Number(x.data().amount) || 0);
   if (amount + locked > (Number(u.balance) || 0)) throw new E(412, "Insufficient balance (pending requests are counted).");
-  const fee = Math.ceil(amount * (Number(c.withdrawTax) || 0) / 100);
-  const ref = await db.collection("withdrawals").add({ uid, email: email || "", amount, fee, net: amount - fee, method, number, holder, status: "pending", at: Date.now() });
+  const fee = Math.ceil(amount * Math.max(0, (Number(c.withdrawTax) || 0) - taxOff(u, c)) / 100);
+  const same = await db.collection("withdrawals").where("number", "==", number).limit(5).get();
+  const shared = same.docs.some(x => x.data().uid !== uid);
+  const ref = await db.collection("withdrawals").add({ uid, email: email || "", amount, fee, net: amount - fee, method, number, holder, status: "pending", at: Date.now(), ...(shared ? { suspicious: true, suspectReason: "This account number was also used by another user" } : {}) });
   return { id: ref.id };
  }
 };
