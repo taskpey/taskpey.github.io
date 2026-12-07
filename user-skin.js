@@ -20,10 +20,10 @@ if(app){ new MutationObserver(sync).observe(app, {attributes: true, attributeFil
 /* menu sheet */
 const sh = document.createElement("div"); sh.id = "skinSheet"; sh.innerHTML = '<div class="box" id="skinBox"></div>'; document.body.appendChild(sh);
 sh.addEventListener("click", e => { if(e.target === sh) sh.classList.remove("on"); });
-window.__go = t => { sh.classList.remove("on"); if(t === "inbox"){ __openInbox(); return; } if(t === "push"){ __pushOn(); return; } if(t === "lang"){ __lang(); return; } if(t === "support"){ try{ const cf = document.getElementById("cfab"); if(cf && !cf.classList.contains("hide")) toggleChat(); else toggleHelp(); }catch(e){} return; } if(t === "out"){ if(confirm("Log out?")) auth.signOut(); } else show(t); };
+window.__go = t => { sh.classList.remove("on"); if(t === "chat"){ __openChats(); return; } if(t === "inbox"){ __openInbox(); return; } if(t === "push"){ __pushOn(); return; } if(t === "lang"){ __lang(); return; } if(t === "support"){ try{ const cf = document.getElementById("cfab"); if(cf && !cf.classList.contains("hide")) toggleChat(); else toggleHelp(); }catch(e){} return; } if(t === "out"){ if(confirm("Log out?")) auth.signOut(); } else show(t); };
 const hb = document.getElementById("hbtn");
-if(hb) hb.onclick = () => { const n = (document.getElementById("cbd") || {}).textContent || ""; document.getElementById("skinBox").innerHTML = "<h3>Menu</h3>" + [["home","Home"],["tasks","Tasks"],["refer","Refer & Earn"],["rewards","Daily Rewards"],["profile","Profile"],["inbox","Messages" + (window.__inboxN ? " (" + window.__inboxN + " new)" : "")],["support","Support" + (n.trim() ? " (" + n.trim() + " new)" : "")]].concat(window.TP_VAPID && "Notification" in window && Notification.permission !== "granted" ? [["push","Turn on notifications"]] : []).concat([["lang", LANG === "ro" ? "Language: switch to English" : "Zubaan: Roman Urdu"],["out","Logout"]]).map(x => `<button class="srow" onclick="__go('${x[0]}')"><span>${x[1]}</span>${svg("arr", ' width="16" height="16" style="stroke:#fff;fill:none;stroke-width:2.5"')}</button>`).join(""); sh.classList.add("on"); };
-setInterval(() => { const b = document.getElementById("cbd"), h = document.getElementById("hbtn"); if(h) h.classList.toggle("unread", !!(b && b.textContent.trim()) || window.__inboxN > 0); }, 3000);
+if(hb) hb.onclick = () => { const n = (document.getElementById("cbd") || {}).textContent || ""; document.getElementById("skinBox").innerHTML = "<h3>Menu</h3>" + [["home","Home"],["tasks","Tasks"],["refer","Refer & Earn"],["rewards","Daily Rewards"],["profile","Profile"],["chat","Team Chat" + (window.__dmN ? " (" + window.__dmN + " new)" : "")],["inbox","Messages" + (window.__inboxN ? " (" + window.__inboxN + " new)" : "")],["support","Support" + (n.trim() ? " (" + n.trim() + " new)" : "")]].concat(window.TP_VAPID && "Notification" in window && Notification.permission !== "granted" ? [["push","Turn on notifications"]] : []).concat([["lang", LANG === "ro" ? "Language: switch to English" : "Zubaan: Roman Urdu"],["out","Logout"]]).map(x => `<button class="srow" onclick="__go('${x[0]}')"><span>${x[1]}</span>${svg("arr", ' width="16" height="16" style="stroke:#fff;fill:none;stroke-width:2.5"')}</button>`).join(""); sh.classList.add("on"); };
+setInterval(() => { const b = document.getElementById("cbd"), h = document.getElementById("hbtn"); if(h) h.classList.toggle("unread", !!(b && b.textContent.trim()) || window.__inboxN > 0 || window.__dmN > 0); }, 3000);
 
 /* home: wallet picture, hide-balance eye, Withdraw button, Daily Rewards banner */
 let built = false;
@@ -109,12 +109,56 @@ function trAll(root){ const w = document.createTreeWalker(root || document.body,
 new MutationObserver(ms => { if(LANG !== "ro") return; ms.forEach(m => { if(m.type === "characterData") trNode(m.target); m.addedNodes.forEach(a => { if(a.nodeType === 3) trNode(a); else if(a.nodeType === 1) trAll(a); }); }); }).observe(document.body, {childList: true, subtree: true, characterData: true});
 window.__lang = () => { LANG = LANG === "ro" ? "en" : "ro"; try{ localStorage.setItem("tp_lang", LANG); }catch(e){} sh.classList.remove("on"); trAll(); };
 if(LANG === "ro") trAll();
-auth.onAuthStateChanged(u => { inboxStart(u); if(u && window.TP_VAPID && "Notification" in window && Notification.permission === "granted") pushEnable(false); });
+auth.onAuthStateChanged(u => { inboxStart(u); dmStart(u); if(u && window.TP_VAPID && "Notification" in window && Notification.permission === "granted") pushEnable(false); });
+
+/* ---- Team chat: you <-> the friend who invited you, and you <-> the friends you invited ---- */
+const dmv = document.createElement("div"); dmv.id = "dmv"; document.body.appendChild(dmv);
+let DMC = [], dmcUnsubs = [], dmMsgsUnsub = null, CUR = null, FR = {t: 0, list: []}, dmFirst = {a: true, b: true};
+window.__dmN = 0;
+const dmId = (up, mb) => up + "_" + mb;
+const myNm = () => ((ud && ud.fullName) || (me.email || "Member").split("@")[0]).slice(0, 40);
+const dmHead = t => `<div class="dmh"><button class="g back" onclick="__dmBack()" aria-label="Back">\u2190</button><b>${t}</b></div>`;
+function dmStart(u){ dmcUnsubs.forEach(f => f()); dmcUnsubs = []; DMC = []; window.__dmN = 0; dmFirst = {a: true, b: true}; if(!u) return;
+  const upd = (key, s) => { DMC = DMC.filter(x => x.__k !== key).concat(s.docs.map(d => ({id: d.id, __k: key, ...d.data()})));
+    const mineUnread = x => x.up === u.uid ? x.unreadUp : x.unreadMb; window.__dmN = DMC.filter(mineUnread).length;
+    s.docChanges().forEach(c => { if(c.type !== "removed" && dmFirst[key] === false){ const x = c.doc.data(); if(x.lastFrom && x.lastFrom !== u.uid && !(CUR && CUR.c === c.doc.id && dmv.classList.contains("on"))) try{ toast("New team chat message"); }catch(e){} } });
+    dmFirst[key] = false;
+    if(dmv.classList.contains("on")){ if(!CUR) dmList(); else { const x = DMC.find(y => y.id === CUR.c); if(x && mineUnread(x)) db.collection("dms").doc(x.id).update(x.up === u.uid ? {unreadUp: false} : {unreadMb: false}).catch(() => {}); } } };
+  dmcUnsubs.push(db.collection("dms").where("up", "==", u.uid).limit(200).onSnapshot(s => upd("a", s), () => {}));
+  dmcUnsubs.push(db.collection("dms").where("mb", "==", u.uid).limit(5).onSnapshot(s => upd("b", s), () => {})); }
+async function dmFriends(){ if(Date.now() - FR.t < 60000) return FR.list;
+  try{ const q = await db.collection("profiles").where("refUid", "==", me.uid).limit(100).get(); FR = {t: Date.now(), list: q.docs.map(d => ({uid: d.id, name: d.data().name || "Member"}))}; }catch(e){} return FR.list; }
+async function dmList(){ const fr = await dmFriends(); if(CUR || !dmv.classList.contains("on")) return; const rows = [];
+  if(ud && ud.referrerUid){ const c = dmId(ud.referrerUid, me.uid), x = DMC.find(y => y.id === c) || {}; rows.push({c, up: ud.referrerUid, mb: me.uid, name: x.upName || "My upline", tag: "Upline", x}); }
+  fr.forEach(f => { const c = dmId(me.uid, f.uid), x = DMC.find(y => y.id === c) || {}; rows.push({c, up: me.uid, mb: f.uid, name: f.name, tag: "Member", x}); });
+  rows.sort((a, b) => (b.x.lastAt || 0) - (a.x.lastAt || 0)); window.__dmRows = rows;
+  dmv.innerHTML = dmHead("Team Chat") + '<div class="dml">' + (rows.length ? rows.map((r, i) => { const un = r.up === me.uid ? r.x.unreadUp : r.x.unreadMb;
+    return `<button class="dmrow" onclick="__dmOpen(${i})"><div class="av2">${esc((r.name || "?")[0].toUpperCase())}</div><div style="flex:1;min-width:0"><b>${esc(r.name)}</b> <span class="tag">${r.tag}</span><div class="mu dmlast">${esc(r.x.last || "Tap to say hello")}</div></div>${un ? '<i class="dmdot"></i>' : ""}</button>`; }).join("")
+    : '<div class="mu" style="padding:20px;text-align:center">No team yet. When friends join with your code you can chat with them here, and they can chat with you.</div>') + "</div>"; }
+function dmAttach(){ if(dmMsgsUnsub){ dmMsgsUnsub(); dmMsgsUnsub = null; } const box = () => document.getElementById("dmm");
+  const render = arr => { const el = box(); if(!el) return; el.innerHTML = arr.length ? arr.map(m => `<div class="bub ${m.from === me.uid ? "me" : "th"}">${esc(m.text)}<small>${new Date(m.at).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"})}</small></div>`).join("") : '<div class="mu" style="text-align:center;padding:30px 10px">No messages yet. Say hello \u{1F44B}</div>'; el.scrollTop = el.scrollHeight; };
+  if(!CUR || !DMC.some(x => x.id === CUR.c)) return render([]);
+  dmMsgsUnsub = db.collection("dms").doc(CUR.c).collection("msgs").orderBy("at").limitToLast(100).onSnapshot(s => render(s.docs.map(d => d.data())), () => render([])); }
+window.__dmOpen = i => { CUR = window.__dmRows[i]; const r = CUR, mine = r.up === me.uid, x = DMC.find(y => y.id === r.c);
+  dmv.innerHTML = `<div class="dmh"><button class="g back" onclick="__dmBack()" aria-label="Back">\u2190</button><div class="av2">${esc((r.name || "?")[0].toUpperCase())}</div><div style="flex:1;min-width:0"><b>${esc(r.name)}</b><div class="mu" style="font-size:12px">${mine ? "Your team member" : "Your upline"}</div></div></div><div class="dml" id="dmm"></div><div class="dmin"><input id="dmt" maxlength="500" placeholder="Type a message\u2026" autocomplete="off"><button onclick="__dmSend()">Send</button></div>`;
+  document.getElementById("dmt").onkeydown = e => { if(e.key === "Enter") __dmSend(); };
+  if(x && (mine ? x.unreadUp : x.unreadMb)) db.collection("dms").doc(x.id).update(mine ? {unreadUp: false} : {unreadMb: false}).catch(() => {});
+  dmAttach(); };
+window.__dmSend = async () => { const inp = document.getElementById("dmt"); const text = inp ? inp.value.trim() : ""; if(!text || !CUR) return; inp.value = "";
+  const r = CUR, mine = r.up === me.uid, ex = DMC.find(x => x.id === r.c), cref = db.collection("dms").doc(r.c), now = Date.now(), b = db.batch();
+  b.set(cref.collection("msgs").doc(), {from: me.uid, text: text.slice(0, 500), at: now});
+  const f = {last: text.slice(0, 200), lastAt: now, lastFrom: me.uid}; f[mine ? "unreadMb" : "unreadUp"] = true; f[mine ? "upName" : "mbName"] = myNm();
+  if(ex) b.update(cref, f); else b.set(cref, {up: r.up, mb: r.mb, upName: mine ? myNm() : "", mbName: mine ? "" : myNm(), unreadUp: false, unreadMb: false, ...f});
+  try{ await b.commit(); if(!dmMsgsUnsub) dmAttach(); }catch(e){ inp.value = text; try{ toast("Message not sent. Try again."); }catch(x){} } };
+function dmClose(){ if(dmMsgsUnsub){ dmMsgsUnsub(); dmMsgsUnsub = null; } CUR = null; dmv.classList.remove("on"); }
+window.__openChats = () => { sh.classList.remove("on"); CUR = null; dmv.classList.add("on"); try{ history.pushState({dm: 1, tp: (history.state && history.state.tp) || "home"}, ""); }catch(e){} dmList(); };
+window.__dmBack = () => { if(CUR){ if(dmMsgsUnsub){ dmMsgsUnsub(); dmMsgsUnsub = null; } CUR = null; dmList(); } else if(history.state && history.state.dm) history.back(); else dmClose(); };
+addEventListener("popstate", e => { if(dmv.classList.contains("on") && !(e.state && e.state.dm)) dmClose(); });
 
 /* Refer page: WhatsApp reminder for friends who have not activated yet */
 (function(){ const v = document.getElementById("v-refer"); if(!v) return;
   const add = () => { if(v.querySelector("#remind") || !v.children.length || typeof ud === "undefined" || !ud || !ud.refCode) return; const g = v.querySelector(".row:has(> button:nth-child(4))"); if(!g) return;
-    g.insertAdjacentHTML("afterend", '<button id="remind" class="wbtn" style="width:100%;margin-top:10px;background:linear-gradient(135deg,#ec4899,#a855f7)" onclick="window.open(\'https://wa.me/?text=\' + encodeURIComponent(\'Have you activated your TaskPey account yet? Activate it now and start earning: \' + location.origin + location.pathname + \'?ref=\' + ud.refCode), \'_blank\')">Remind friends on WhatsApp</button>'); };
+    g.insertAdjacentHTML("afterend", '<button id="tchat" class="wbtn" style="width:100%;margin-top:10px;background:linear-gradient(135deg,#0ea5e9,#6366f1)" onclick="__openChats()">Team chat (message your friends)</button><button id="remind" class="wbtn" style="width:100%;margin-top:10px;background:linear-gradient(135deg,#ec4899,#a855f7)" onclick="window.open(\'https://wa.me/?text=\' + encodeURIComponent(\'Have you activated your TaskPey account yet? Activate it now and start earning: \' + location.origin + location.pathname + \'?ref=\' + ud.refCode), \'_blank\')">Remind friends on WhatsApp</button>'); };
   new MutationObserver(add).observe(v, {childList: true, subtree: true}); add(); })();
 })();
 /* colour the task status labels (green approved / amber pending / red rejected) */
