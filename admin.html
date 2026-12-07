@@ -658,7 +658,7 @@ async function load0(){
       <div class="row"><button onclick="appWd('${x.id}',true)">Paid</button><button class="r" onclick="appWd('${x.id}',false)">Reject</button></div></div>`; }).join("")
     || '<div class="mu">No pending requests</div>';
   $("whist").innerHTML = wds.filter(x => x.status !== "pending").slice(0, 40).map(x =>
-    `<div class="card l">Rs ${esc(x.amount)}${x.net != null ? " (paid Rs " + esc(x.net) + " after tax)" : ""} · ${esc(x.method)} · ${esc(x.number)} <span class="tag">${esc(x.status)}</span>
+    `<div class="card l ${x.status === "paid" ? "wok" : "wrej"}">Rs ${esc(x.amount)}${x.net != null ? " (paid Rs " + esc(x.net) + " after tax)" : ""} · ${esc(x.method)} · ${esc(x.number)} <span class="tag ${x.status === "paid" ? "" : "bad"}">${esc(x.status)}</span>
       <div class="mu">${esc(x.holder || "-")} · ${esc(x.email)} · ${new Date(x.at||0).toLocaleString()}</div></div>`).join("") || '<div class="mu">No history yet</div>';
 
   h = ""; t.forEach(d => { const x = d.data();

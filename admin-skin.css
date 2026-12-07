@@ -87,3 +87,49 @@ body.in #bnav{display:flex}
 
 .bars{display:flex;gap:6px;align-items:flex-end;height:150px;padding-top:6px}.bars>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;min-width:0}
 .bars i{display:block;width:100%;max-width:34px;border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,#a78bfa,#4f46e5)}.bars b{font-size:12px;color:#fff}.bars span{font-size:11px;color:var(--mu)}
+
+/* ===== round 11: every admin page in the neon style ===== */
+/* page bar: Back pill + icon + title */
+#pbar{display:flex;align-items:center;gap:12px;padding:10px 12px;margin-bottom:12px;border-radius:18px;background:rgba(18,12,70,.78);border:1.5px solid rgba(139,92,246,.5);box-shadow:0 0 16px rgba(124,58,237,.25)}
+#pbar button{display:flex;align-items:center;gap:4px;padding:9px 14px;border-radius:99px;font-size:15px;background:rgba(139,92,246,.25);border:1.5px solid rgba(167,139,250,.7);color:#fff;box-shadow:none}
+#pbar svg.ic{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2.5}
+#pbar b{font-size:20px;color:#fff;font-family:Poppins,Manrope,sans-serif}
+/* every card gets the glowing edge */
+.card,.card.l{border:1.5px solid rgba(139,92,246,.55);border-left:1.5px solid rgba(139,92,246,.55);background:rgba(20,14,74,.72);box-shadow:0 0 16px rgba(124,58,237,.22);border-radius:20px}
+.wbox{border-top:1.5px solid rgba(139,92,246,.55)}
+/* search */
+#us{padding:14px 16px 14px 48px;border-radius:16px;border:1.5px solid rgba(167,139,250,.7);background:rgba(20,14,74,.8) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4b5fd' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E") no-repeat 14px center/22px;font-size:16px;margin-bottom:12px}
+/* users list */
+.urow{display:flex;align-items:center;gap:12px;padding:12px 14px;margin:0 0 10px;border-radius:18px;border:1.5px solid rgba(139,92,246,.5);background:rgba(20,14,74,.72);box-shadow:0 0 12px rgba(124,58,237,.18)}
+.urow:active{background:rgba(139,92,246,.3)}
+.uav{flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:20px;color:#fff;background:linear-gradient(135deg,#8b5cf6,#4338ca);box-shadow:0 0 12px rgba(139,92,246,.6)}
+.ui{flex:1;min-width:0}.ui b{display:block;color:#fff;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ui .mu{font-size:13px}
+.tag{display:inline-block;padding:5px 12px;border-radius:99px;font-size:13px;font-weight:700;background:rgba(34,197,94,.9);color:#fff;border:0}
+.tag.no{background:rgba(139,92,246,.28);color:#d9d3ff}.tag.bad{background:#ef4444;color:#fff}
+.chev{font-size:30px;color:#c4b5fd;line-height:1}
+/* user details */
+.card.l>b{font-size:18px;color:#fff;overflow-wrap:anywhere}
+.card.l .tag svg.ic{width:13px;height:13px;stroke:#fff;fill:none;stroke-width:3;margin-right:4px;vertical-align:-1px}
+.card.l .row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.card.l .row button{width:100%;padding:13px 8px;border-radius:14px;border:0;color:#fff;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 0 12px rgba(0,0,0,.25)}
+.card.l .row button svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2.2}
+.card.l .row button.g{background:linear-gradient(135deg,#6366f1,#4f46e5)}
+.card.l .row button.r{background:linear-gradient(135deg,#ef4444,#dc2626)}
+.card.l .row button:nth-child(4){background:linear-gradient(135deg,#f59e0b,#ea580c)}
+.card.l .row button:nth-child(4).g{background:linear-gradient(135deg,#22c55e,#15803d)}
+/* withdrawals */
+.wsum{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:0;background:none!important;border:0!important;box-shadow:none!important}
+.wsum>div{display:flex;flex-direction:column;align-items:center;gap:3px;padding:12px 4px;border-radius:16px;border:1.5px solid rgba(139,92,246,.5);background:rgba(20,14,74,.72);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#c9c6ee;font-weight:700}
+.wsum b{font-size:19px;color:#fff;font-family:Poppins,sans-serif;text-transform:none;letter-spacing:0}
+.wsum .si{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;margin:0 0 2px;border:2px solid currentColor;background:none}.wsum .si .ic{width:16px;height:16px;color:inherit;stroke:currentColor;fill:none;stroke-width:2.4}
+.wsum>div:nth-child(1) .si{color:#fb923c}.wsum>div:nth-child(2) .si{color:#4ade80}.wsum>div:nth-child(3) .si{color:#a78bfa}.wsum>div:nth-child(4) .si{color:#f87171}
+.wbox h3{font-size:20px}
+#whist .card.wok{background:rgba(34,197,94,.14);border:1.5px solid rgba(34,197,94,.75);box-shadow:0 0 14px rgba(34,197,94,.25)}
+#whist .card.wrej{background:rgba(239,68,68,.12);border:1.5px solid rgba(239,68,68,.7)}
+/* support */
+#cl>.row button{width:100%;display:flex;justify-content:center;gap:8px;padding:14px;border-radius:16px;font-size:16px;border:0;color:#fff;background:linear-gradient(135deg,#8b5cf6,#4f46e5)}
+#chatlist .card.l{border-left:4px solid #f59e0b;margin-bottom:10px}#chatlist .card b{color:#fff;font-size:17px}
+/* leftover red accents become purple */
+.stat .si{background:rgba(139,92,246,.28)}.stat .si .ic{color:#c4b5fd}
+.card h3{color:#fff;font-family:Poppins,Manrope,sans-serif}
+html[data-theme=dark] .uav{background:linear-gradient(135deg,#8b5cf6,#4338ca);color:#fff}
